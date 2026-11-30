@@ -53,6 +53,7 @@ services:
     init: true
     environment:
       DATABASE_URL: sqlite:////data/events.db
+      DETECTION_RULE_REVIEW_QUEUE: "${BANTIS_RULE_REVIEW_QUEUE:-}"
       BANTIS_ORCHESTRATION_STATE: /run/bantis
       BANTIS_SECRETS_KEY_FILE: "/run/bantis-key/${BANTIS_ORCHESTRATION_KEY_NAME:-.secrets.key}"
     volumes:

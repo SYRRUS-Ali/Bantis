@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.approved_rules import load_approved_rules
 from app.event_models import EventORM
 from app.incident_models import CriticalAlertORM, IncidentEventClaimORM, IncidentORM
 
@@ -220,7 +221,7 @@ def _find_composite_incidents(events: list[EventORM], claimed: set[str]) -> list
 MAX_HOLD_SECONDS = 600
 
 
-def correlate(events: list[EventORM], now: datetime | None = None) -> list[IncidentORM]:
+def correlate(events: list[EventORM], now: datetime | None = None, *, rules: list[dict] | None = None) -> list[IncidentORM]:
     """Without `now`, the events are treated as complete (a one-off batch).
     With it, this is one scheduled pass over events still arriving: a burst
     is reported once no event has joined it for its window (or after
@@ -236,6 +237,25 @@ def correlate(events: list[EventORM], now: datetime | None = None) -> list[Incid
     incidents.extend(_find_composite_incidents(events, claimed))
     incidents.extend(_find_untrusted_registry_incidents(events, claimed))
     incidents.extend(_find_same_source_incidents(events, claimed, now))
+    for rule in rules or []:
+        for event in events:
+            if (event.event_id in claimed or event.source != "attack-sim"
+                    or event.event_type != "attack_scenario_run"
+                    or _scenario_name(event) != rule["scenario"]
+                    or (event.details or {}).get("status") not in ("success", "failure")):
+                continue
+            if now is not None and _awaiting_composite_partner(event, now):
+                continue
+            incidents.append(IncidentORM(
+                incident_id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc),
+                pattern=f"scenario-{rule['scenario']}", window_seconds=0,
+                correlated_event_ids=[event.event_id],
+                mitre_techniques=[rule["mitre_technique"]],
+                severity="high" if _is_success(event) else "medium",
+                confidence=rule["confidence"],
+                summary=f"Individual {rule['scenario']} scenario result requires review",
+            ))
+            claimed.add(event.event_id)
     return incidents
 
 
@@ -254,7 +274,7 @@ def _correlate_unclaimed(session: Session, now: datetime | None = None) -> list[
         if event.event_id not in already_correlated
     ]
 
-    new_incidents = correlate(events, now)
+    new_incidents = correlate(events, now, rules=load_approved_rules())
     for incident in new_incidents:
         session.add(incident)
         if incident.severity == "critical":

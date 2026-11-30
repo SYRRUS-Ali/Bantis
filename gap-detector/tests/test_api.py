@@ -32,10 +32,10 @@ def test_pending_endpoint_reflects_persistent_review_decisions(tmp_path):
     proposal, = request(app)["body"]["items"]
     assert proposal == queue.list()[0]
     assert proposal["draft"]["enabled"] is False
-    queue.decide(proposal["proposal_id"], "approved", reviewer="operator", reason="Checked evidence")
+    queue.decide(proposal["proposal_id"], "approved", confidence=0.65, reviewer="operator", reason="Checked evidence")
     queue.enqueue(suggest_rules(report_for(tmp_path, event("leaked-secret"))))
     rejected, = queue.list()
-    queue.decide(rejected["proposal_id"], "rejected", reviewer="operator", reason="Needs pipeline repair")
+    queue.decide(rejected["proposal_id"], "rejected", confidence=0.65, reviewer="operator", reason="Needs pipeline repair")
     response = request(create_app(ReviewQueue(path)))
     assert response["status"] == "200 OK"
     assert response["body"] == {"items": []}

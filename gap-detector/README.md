@@ -191,13 +191,12 @@ requiring optional artifacts, scanner return codes, tool output, exact event
 IDs, or a second scenario. Technique IDs are taken from the scenario contract.
 Raw log messages, credentials, and tool output are omitted from the drafts.
 
-These JSON objects are review blueprints, not a configuration format loaded by
-the Detection Engine. `$event...` values describe field bindings for a future
-implementation. Drafts remain inactive, and the current correlation rules and
-incident storage are untouched. They cover instrumented lab scenario results;
-they do not establish detection of equivalent activity outside attack-sim.
+Generated JSON remains an immutable review blueprint. Manual approval compiles
+supported scenario selectors into the queue's `active_rules` registry. M3 reads
+that registry when configured as described below. Rules cover instrumented lab
+scenario results, not equivalent activity outside attack-sim.
 
-Before implementing a draft, confirm ingestion and scheduling worked. A missing
+Before approving a draft, confirm ingestion and scheduling worked. A missing
 forwarded event or failed correlation pass needs a pipeline repair rather than
 a new rule. Review noise from legitimate lab replays and preserve current
 grouped coverage. In particular, a dependency or secret fallback must respect
@@ -228,7 +227,7 @@ the exact draft, including its evidence, selector, and integration checklist.
 Review the complete draft, examples, and original gap evidence before deciding:
 
 ```bash
-python -m gap_detector.review_queue --queue /tmp/bantis-purple/gaps.json.review.sqlite3 approve <proposal_id> --reviewer ali --reason "Reviewed positive and benign replay cases; integration still required"
+python -m gap_detector.review_queue --queue /tmp/bantis-purple/gaps.json.review.sqlite3 approve <proposal_id> --confidence 0.65 --reviewer ali --reason "Reviewed positive and benign replay cases and scoring"
 python -m gap_detector.review_queue --queue /tmp/bantis-purple/gaps.json.review.sqlite3 reject <another_proposal_id> --reviewer ali --reason "Missing telemetry needs repair before adding coverage"
 python -m gap_detector.review_queue --queue /tmp/bantis-purple/gaps.json.review.sqlite3 list --status all
 ```
@@ -246,13 +245,53 @@ gets a new proposal ID and starts pending again; approval never transfers to a
 changed rule. Old proposals remain visible even if a later report has no gaps.
 Use `list --status approved` or `--status rejected` to filter decisions.
 
-Generated reports always describe fresh recommendations as `pending_review`;
-the queue's outer `status` is the authoritative review decision, while its
-nested `draft` preserves the original proposal snapshot. **Approval does not
-enable, install, or execute a rule.** Even an approved proposal retains
-`enabled: false`. Detection Engine integration, scoring, regression tests,
-and deployment remain separate reviewed work. Neither generation nor review
-changes correlation rules, creates incidents, or invokes the Response Controller.
+Generated reports and the nested `draft` remain immutable snapshots with
+`enabled: false`; the outer queue status records the decision. Queue records
+include `active_rule` with the registered rule and reviewed confidence, or `null`
+when no rule was registered for that proposal. Approval requires
+`--confidence` between 0 and 1, inclusive. The example score is illustrative;
+evaluate it against your replay evidence. Only the currently generated fixed
+scenario selector, single-event correlation, and incident template are supported.
+Changed executable definitions fail approval and remain pending. Rejection never
+registers a rule. Approval and registration commit in one SQLite transaction;
+a failed write or a second active rule for the same scenario rolls back the
+decision. Existing historical approvals are not automatically activated. Rule
+replacement and removal are not exposed by this CLI.
+
+### Activate approved rules in M3
+
+Initialize a shared queue and start M3 from the repository root:
+
+```bash
+PYTHONPATH=gap-detector python3 -m gap_detector.review_queue --queue /tmp/bantis-purple/review.sqlite3 list
+cd detection-engine
+DETECTION_RULE_REVIEW_QUEUE=/tmp/bantis-purple/review.sqlite3 ../.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Use the same absolute path with `--review-queue` when generating proposals and
+`--queue` when reviewing them. An approved rule is loaded on the next correlation
+pass without a restart. With the scheduler disabled, run correlation manually.
+The registry is opened read-only by M3. If unset, only built-in rules run. A
+missing, unreadable, or invalid registry logs a warning and leaves built-in
+detection running; repair the path/permissions before checking fallback coverage.
+
+For the root Compose stack, place the queue in the host's existing
+`$BANTIS_ORCHESTRATION_STATE/detection-data/review.sqlite3` directory and set
+`BANTIS_RULE_REVIEW_QUEUE=/data/review.sqlite3` before starting the stack.
+The existing detection data mount provides access; the runtime UID must be able
+to read the owner-only queue. Paths supplied to the host CLI still use the host
+filename. Recreate the container after changing this environment configuration.
+
+Approved rules run after composite, untrusted-registry, and same-source-burst
+rules. Scheduled passes keep dependency/secret candidates available for their
+300-second composite partner window before applying a fallback. Matching success
+and failure outcomes produce high and medium severity respectively, with the
+reviewed confidence score and scenario's canonical MITRE technique. Existing
+incident claims prevent duplicate incidents across passes and restarts. Approval
+does not create an incident itself; the next pass also evaluates stored unclaimed
+events, so historical gaps can produce late incidents. Verify repairs with fresh
+event IDs and inspect `GET /incidents?pattern=scenario-<scenario>` or the dashboard
+incident list. Keep the same registry configured after restart.
 
 A failed queue write prevents publishing a new report and retains the previous
 output. Queue insertion and report replacement are separate commits: a failed

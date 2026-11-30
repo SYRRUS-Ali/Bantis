@@ -1,4 +1,4 @@
-"""Persistent human review of rule proposals. Approval never activates a rule."""
+"""Persistent human review and atomic registration of approved detection rules."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ from pathlib import Path
 
 def queue_path(output: Path, explicit: Path | None = None) -> Path:
     return explicit if explicit is not None else output.with_name(output.name + ".review.sqlite3")
+
+
+_SELECT_PROPOSALS = """SELECT p.*, a.rule_json AS active_rule FROM proposals p
+    LEFT JOIN active_rules a ON a.proposal_id = p.proposal_id"""
 
 
 class ReviewQueue:
@@ -45,6 +49,11 @@ class ReviewQueue:
                         OR (status != 'pending_review' AND reviewed_at IS NOT NULL
                             AND reviewer IS NOT NULL AND reason IS NOT NULL))
                 )""")
+                connection.execute("""CREATE TABLE IF NOT EXISTS active_rules (
+                    rule_id TEXT PRIMARY KEY,
+                    proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(proposal_id),
+                    rule_json TEXT NOT NULL
+                )""")
             with connection:
                 yield connection
 
@@ -72,22 +81,24 @@ class ReviewQueue:
     def _record(row) -> dict:
         result = dict(row)
         result["draft"] = json.loads(result.pop("draft_json"))
+        payload = result.get("active_rule")
+        result["active_rule"] = json.loads(payload) if payload is not None else None
         return result
 
     def list(self, status: str | None = "pending_review") -> list[dict]:
         with self._connect() as connection:
-            rows = connection.execute("""SELECT * FROM proposals
-                WHERE (? IS NULL OR status = ?) ORDER BY created_at, proposal_id""", (status, status))
+            rows = connection.execute(_SELECT_PROPOSALS + """
+                WHERE (? IS NULL OR p.status = ?) ORDER BY p.created_at, p.proposal_id""", (status, status))
             return [self._record(row) for row in rows]
 
     def show(self, proposal_id: str) -> dict:
         with self._connect() as connection:
-            row = connection.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
             if row is None:
                 raise ValueError("unknown proposal")
             return self._record(row)
 
-    def decide(self, proposal_id: str, decision: str, *, reviewer: str, reason: str) -> dict:
+    def decide(self, proposal_id: str, decision: str, *, reviewer: str, reason: str, confidence: float | None = None) -> dict:
         if decision not in {"approved", "rejected"}:
             raise ValueError("unsupported review decision")
         if not isinstance(reviewer, str) or not reviewer.strip() or not isinstance(reason, str) or not reason.strip():
@@ -100,12 +111,39 @@ class ReviewQueue:
                 (decision, datetime.now(timezone.utc).isoformat(), reviewer.strip(), reason.strip(), proposal_id))
             if cursor.rowcount != 1:
                 raise ValueError("proposal is unknown or already reviewed")
-            row = connection.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
+            if decision == "approved":
+                rule = self._compile_rule(json.loads(row["draft_json"]), confidence)
+                try:
+                    connection.execute("INSERT INTO active_rules VALUES (?, ?, ?)",
+                                       (rule["rule_id"], proposal_id, json.dumps(rule, allow_nan=False)))
+                except sqlite3.IntegrityError as exc:
+                    if connection.execute("SELECT 1 FROM active_rules WHERE rule_id = ?",
+                                          (rule["rule_id"],)).fetchone():
+                        raise ValueError("a rule for this scenario is already active") from exc
+                    raise
+                row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
             return self._record(row)
+
+    @staticmethod
+    def _compile_rule(draft: dict, confidence: float | None) -> dict:
+        from .suggester import TECHNIQUES, _draft
+
+        if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
+            raise ValueError("approval requires a finite confidence between 0 and 1")
+        scenario = draft.get("scenario")
+        if not isinstance(scenario, str) or scenario not in TECHNIQUES:
+            raise ValueError("unsupported rule scenario")
+        expected = _draft(scenario, [])
+        for field in ("draft_id", "selector", "correlation", "incident_template", "mitre_technique"):
+            if draft.get(field) != expected[field]:
+                raise ValueError("unsupported rule definition")
+        return {"rule_id": draft["draft_id"], "scenario": scenario,
+                "confidence": confidence, "mitre_technique": TECHNIQUES[scenario]}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Review rule proposals without activating them.")
+    parser = argparse.ArgumentParser(description="Review proposals and register approved rules for the Detection Engine.")
     parser.add_argument("--queue", required=True, type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     listing = commands.add_parser("list")
@@ -118,6 +156,9 @@ def main(argv: list[str] | None = None) -> int:
         decision.add_argument("proposal_id", help="Full content hash from list/show")
         decision.add_argument("--reviewer", required=True)
         decision.add_argument("--reason", required=True)
+        if name == "approve":
+            decision.add_argument("--confidence", type=float, required=True,
+                                  help="Reviewed confidence score between 0 and 1")
     args = parser.parse_args(argv)
     try:
         queue = ReviewQueue(args.queue)
@@ -128,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = queue.decide(args.proposal_id,
                                   "approved" if args.command == "approve" else "rejected",
-                                  reviewer=args.reviewer, reason=args.reason)
+                                  reviewer=args.reviewer, reason=args.reason,
+                                  confidence=getattr(args, "confidence", None))
     except (OSError, ValueError, sqlite3.Error) as exc:
         print(json.dumps({"status": "error", "error_type": type(exc).__name__,
                           "message": "Review queue operation failed; no rule activated."}), file=sys.stderr)

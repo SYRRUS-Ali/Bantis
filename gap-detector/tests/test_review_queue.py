@@ -27,14 +27,14 @@ def test_pending_queue_survives_restart_and_report_replacement(tmp_path):
 
 
 @pytest.mark.parametrize("decision", ["approved", "rejected"])
-def test_review_is_content_bound_and_never_enables_rules(tmp_path, decision):
+def test_review_preserves_content_bound_snapshot(tmp_path, decision):
     path = tmp_path / "queue.db"
     queue = ReviewQueue(path)
     suggestions = suggest_rules(report_for(tmp_path, event()))
     original = copy.deepcopy(suggestions)
     queue.enqueue(suggestions)
     pending, = queue.list()
-    result = queue.decide(pending["proposal_id"], decision, reviewer="operator", reason="Checked replay evidence")
+    result = queue.decide(pending["proposal_id"], decision, confidence=0.65, reviewer="operator", reason="Checked replay evidence")
     assert result["status"] == decision
     assert result["reviewer"] == "operator"
     assert result["reason"] == "Checked replay evidence"
@@ -44,7 +44,7 @@ def test_review_is_content_bound_and_never_enables_rules(tmp_path, decision):
     assert ReviewQueue(path).show(pending["proposal_id"]) == result
     assert queue.list() == []
     with pytest.raises(ValueError, match="already reviewed"):
-        queue.decide(pending["proposal_id"], "approved", reviewer="another", reason="override")
+        queue.decide(pending["proposal_id"], "approved", confidence=0.65, reviewer="another", reason="override")
     suggestions["drafts"][0]["selector"]["details.status"] = ["success"]
     queue.enqueue(suggestions)
     revision, = queue.list()
@@ -62,7 +62,7 @@ def test_concurrent_review_has_one_winner(tmp_path):
 
     def decide(decision):
         try:
-            ReviewQueue(path).decide(proposal["proposal_id"], decision, reviewer=decision, reason="reviewed")
+            ReviewQueue(path).decide(proposal["proposal_id"], decision, confidence=0.65, reviewer=decision, reason="reviewed")
             return True
         except ValueError:
             return False
@@ -82,10 +82,10 @@ def test_invalid_decision_keeps_proposal_pending(tmp_path, reviewer, reason, dec
     queue.enqueue(suggest_rules(report_for(tmp_path, event())))
     proposal, = queue.list()
     with pytest.raises(ValueError):
-        queue.decide(proposal["proposal_id"], decision, reviewer=reviewer, reason=reason)
+        queue.decide(proposal["proposal_id"], decision, confidence=0.65, reviewer=reviewer, reason=reason)
     assert queue.list() == [proposal]
     with pytest.raises(ValueError):
-        queue.decide("missing", "approved", reviewer="operator", reason="checked")
+        queue.decide("missing", "approved", confidence=0.65, reviewer="operator", reason="checked")
     assert queue.list() == [proposal]
 
 
@@ -112,7 +112,7 @@ def test_offline_generation_and_review_cli(tmp_path, capsys):
     proposal, = json.loads(capsys.readouterr().out)
     assert main(prefix + ["show", proposal["proposal_id"]]) == 0
     assert json.loads(capsys.readouterr().out) == proposal
-    assert main(prefix + ["approve", proposal["proposal_id"], "--reviewer", "operator",
+    assert main(prefix + ["approve", proposal["proposal_id"], "--confidence", "0.65", "--reviewer", "operator",
                           "--reason", "Positive and benign replay cases checked"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "approved"
     assert suggest_main(args) == 0

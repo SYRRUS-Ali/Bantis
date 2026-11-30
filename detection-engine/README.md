@@ -445,3 +445,17 @@ detection-rate and false-positive numbers directly, without needing a
 database or live server. See
 [`docs/detection-rate-baseline.md`](../docs/detection-rate-baseline.md)
 for the recorded baseline and how to reproduce it.
+
+## Manually approved scenario rules
+
+Set `DETECTION_RULE_REVIEW_QUEUE` to the absolute SQLite queue path used by the
+Gap Detector review CLI. Each correlation pass reads the approved active registry
+without restarting the engine. Draft generation and rejection cannot activate
+rules. Approval requires an evaluated confidence score and atomically registers
+the fixed scenario rule; the original draft remains an audit snapshot. See the
+[approval and activation commands](../gap-detector/README.md#activate-approved-rules-in-m3).
+
+These rules run after built-in grouped rules, respect the scheduled composite
+partner hold, and persist incidents through the existing event claims. Leaving
+the variable unset preserves built-in detection. Registry read or validation
+failures log a warning and use built-in rules only for that pass.

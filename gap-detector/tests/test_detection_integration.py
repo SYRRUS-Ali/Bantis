@@ -25,7 +25,8 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'detection.db'}",
-           "CORRELATION_INTERVAL_SECONDS": "0.02"}
+           "CORRELATION_INTERVAL_SECONDS": "0.02",
+           "DETECTION_RULE_REVIEW_QUEUE": str(tmp_path / "gaps.json.review.sqlite3")}
     with (tmp_path / "server.log").open("w") as server_log:
         server = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
@@ -107,10 +108,25 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
             assert len(pending) == len(drafts)
             assert all(item["status"] == "pending_review" for item in pending)
             for item in pending:
-                decision = queue.decide(item["proposal_id"], "approved", reviewer="integration-reviewer",
-                                        reason="Verify approval alone does not change detection")
+                decision = queue.decide(item["proposal_id"], "approved", confidence=0.65, reviewer="integration-reviewer",
+                                        reason="Reviewed isolated coverage and benign cases")
                 assert decision["draft"]["enabled"] is False
-            assert client.incidents() == before_drafting
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    activated = client.incidents()
+                    if len(activated) == len(before_drafting) + 1:
+                        break
+                except ValueError:
+                    pass
+                assert time.monotonic() < deadline, "approved rule did not activate without restart"
+                time.sleep(0.02)
+            with urlopen(url + "/incidents?pattern=scenario-typosquatting", timeout=2) as response:
+                fallback, = json.load(response)["items"]
+            assert fallback["correlated_event_ids"] == ["isolated"]
+            assert fallback["confidence"] == 0.65
+            time.sleep(0.1)
+            assert client.incidents() == activated
             cases = [case["event"] for draft in drafts for case in draft["validation_cases"]]
             validation = subprocess.run(
                 [sys.executable, "-c",
