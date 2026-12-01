@@ -329,6 +329,38 @@ Use the existing CLI for review decisions; this endpoint never activates rules.
 
 ## Validation
 
+### Deliberate M3 rule removal
+
+From the repository root, run the controlled end-to-end exercise:
+
+```bash
+python3 -m venv range/.venv
+range/.venv/bin/python -m pip install -r detection-engine/requirements.txt -r attack-sim/requirements.txt httpx
+range/.venv/bin/python -m pytest tests/test_e2e_composite_incident.py -v
+```
+
+The `control` case runs the real dependency and secret scenario classes through
+producer logging, HTTP ingestion, persisted M3 correlation, and the gap-detector
+CLI: two detected runs, no gaps, no proposals. The `missing-composite-rule` case
+temporarily removes only the composite finder in the test process: both events
+are stored, but a scheduled correlation pass produces no incident. The CLI
+returns exit code 1, reports two exact-event gaps, and persists two inactive
+scenario replacement proposals awaiting review. Running the CLI twice also
+checks that proposals are not duplicated and no incidents are created by drafting.
+
+Each case uses a temporary SQLite database and loopback server. Docker and
+gitleaks subprocess results are stubbed using the existing scenario fixture;
+this does not validate those external tools or the deployed range. The scheduler
+is disabled and its correlation pass is invoked explicitly. A fixed deadline
+after that pass avoids sleeping; the normal composite partner hold prevents
+generic burst detection from masking the removed rule. This demonstrates the
+gap at that declared cutoff, not permanent loss after all fallback windows.
+Production rules are restored automatically, and no proposal is approved.
+Inspect `tests/test_e2e_composite_incident.py` for assertions and run with
+`--basetemp=/tmp/bantis-rule-removal-evidence` to retain `attack.log`, `gaps.json`,
+and `gaps.json.review.sqlite3` under each case's temporary directory. Use a fresh
+dedicated basetemp path because pytest clears it on each run.
+
 Install pytest and the Detection Engine dependencies in your test environment.
 From the repository root with the shared environment:
 
