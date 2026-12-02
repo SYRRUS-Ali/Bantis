@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import init_db
-from app.routers import events, incidents
+from app.routers import coverage, events, incidents
 from app.scheduler import CorrelationScheduler, interval_from_env
 
 
@@ -38,6 +38,7 @@ app = FastAPI(title="Bantis Detection Engine", version="0.1.0", lifespan=lifespa
 
 app.include_router(events.router)
 app.include_router(incidents.router)
+app.include_router(coverage.router)
 
 
 @app.get("/health")

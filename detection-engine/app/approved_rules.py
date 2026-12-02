@@ -18,6 +18,8 @@ _TECHNIQUES = {
     "typosquatting": "T1195.001",
 }
 
+M2_SCENARIOS = tuple(sorted(_TECHNIQUES))
+
 
 def load_approved_rules() -> list[dict]:
     path = os.environ.get("DETECTION_RULE_REVIEW_QUEUE")

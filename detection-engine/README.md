@@ -10,6 +10,63 @@ This is a separate, independently-deployable component, same
 relationship to `range/` and `attack-sim/` that those two already have
 to each other.
 
+## Detection coverage API
+
+`GET /coverage` reports configured standalone detection coverage across the
+four M2 scenarios. `coverage_percentage` is `covered_scenarios / total_scenarios
+* 100`, from 0 to 100. A scenario counts once when the configured review
+registry supplies an approved active single-event rule for both successful
+and defended outcomes. Pending/rejected proposals and historical incidents
+do not count. The registry is read afresh on every request, using the same
+validation and failure behavior as correlation. Responses use `Cache-Control:
+no-store`.
+
+With no approved rules configured, the response contains:
+
+```json
+{
+  "basis": "active-standalone-rules",
+  "total_scenarios": 4,
+  "covered_scenarios": 0,
+  "coverage_percentage": 0.0,
+  "scenarios": [
+    {
+      "scenario": "compromised-ci-step",
+      "covered": false,
+      "active_rule_ids": [],
+      "conditional_patterns": ["same-source-burst"]
+    }
+  ]
+}
+```
+
+The example abbreviates `scenarios`; the API always returns all four, sorted
+by name. Composite dependency/secret and generic burst detection are listed
+under `conditional_patterns` rather than counted as standalone coverage:
+they need additional events. Approved dependency/secret fallbacks still wait
+for the normal 300-second partner hold. This percentage describes enabled
+rule configuration, not measured detection rate, scheduler health, telemetry
+delivery, or effectiveness against activity outside the lab. An unavailable
+or invalid registry contributes no standalone coverage and logs the existing
+registry warning.
+
+Run and inspect locally from the repository root:
+
+```bash
+python3 -m venv range/.venv
+range/.venv/bin/python -m pip install -r detection-engine/requirements.txt pytest httpx
+cd detection-engine
+export DATABASE_URL=sqlite:///./detection.db
+# Optional: point at the queue containing manually approved active rules.
+# export DETECTION_RULE_REVIEW_QUEUE=/absolute/path/to/gaps.json.review.sqlite3
+../range/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/coverage` or the interactive API documentation at
+`http://127.0.0.1:8000/docs`. Approving rules through the existing review queue
+updates the percentage without restarting M3. From `detection-engine/`, verify
+with `../range/.venv/bin/python -m pytest tests/test_coverage_endpoint.py -q`.
+
 ## Structure
 
 ```
