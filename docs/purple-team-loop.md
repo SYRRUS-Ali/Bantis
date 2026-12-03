@@ -133,6 +133,12 @@ gap are separate findings; either can exist without the other.
 
 ## Expected response and ownership
 
+For an evidence-backed assessment of generated suggestions, see the
+[generated rule quality review](rule-quality-review.md). It contrasts a
+useful standalone fallback with a proposal that cannot repair telemetry loss,
+preserves exact test-generated examples, and states the missing evidence
+required to complete an operational weekly inventory.
+
 The expected response to a gap is an evidence-backed remediation record and a
 verified replay, with an explicit owner and next action. A gap record is a
 local document or an issue in the team's existing tracker; it is not an M3

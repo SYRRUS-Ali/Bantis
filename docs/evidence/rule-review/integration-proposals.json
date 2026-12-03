@@ -1,0 +1,509 @@
+{
+  "evidence_kind": "integration-test-generated; not operational weekly evidence",
+  "source_directory": "/tmp/pytest-of-ali/pytest-5/test_saved_producer_log_compar0",
+  "counts": {
+    "detected": 2,
+    "gap": 2,
+    "late_detection": 0,
+    "pending": 0,
+    "invalid": 1
+  },
+  "runs": [
+    {
+      "event_id": "invalid",
+      "scenario": "compromised-ci-step",
+      "status": "error",
+      "state": "invalid",
+      "gap_id": null,
+      "incident_ids": []
+    },
+    {
+      "event_id": "isolated",
+      "scenario": "typosquatting",
+      "status": "success",
+      "state": "gap",
+      "gap_id": "gap:isolated",
+      "incident_ids": []
+    },
+    {
+      "event_id": "lost",
+      "scenario": "compromised-ci-step",
+      "status": "success",
+      "state": "gap",
+      "gap_id": "gap:lost",
+      "incident_ids": []
+    },
+    {
+      "event_id": "dependency",
+      "scenario": "malicious-dependency",
+      "status": "failure",
+      "state": "detected",
+      "gap_id": null,
+      "incident_ids": [
+        "4684368d-b221-4e10-96cf-4cf95aab238c"
+      ]
+    },
+    {
+      "event_id": "secret",
+      "scenario": "leaked-secret",
+      "status": "failure",
+      "state": "detected",
+      "gap_id": null,
+      "incident_ids": [
+        "4684368d-b221-4e10-96cf-4cf95aab238c"
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "proposal_id": "0d138be2cb157f6cfee481d99490176c25470b77df296a03ff488109fee98f24",
+      "status": "approved",
+      "draft": {
+        "correlation": {
+          "group_by": [
+            "event_id"
+          ],
+          "kind": "single-event",
+          "min_events": 1,
+          "window_seconds": 0
+        },
+        "draft_id": "scenario-typosquatting-single-event-v1",
+        "enabled": false,
+        "evidence": {
+          "event_ids": [
+            "isolated"
+          ],
+          "gap_ids": [
+            "gap:isolated"
+          ],
+          "outcomes": [
+            "success"
+          ]
+        },
+        "incident_template": {
+          "confidence": null,
+          "confidence_note": "Uncalibrated; reviewer must choose and evaluate scoring.",
+          "correlated_event_ids": [
+            "$event.event_id"
+          ],
+          "mitre_techniques": [
+            "$event.details.mitre_technique"
+          ],
+          "pattern": "scenario-typosquatting",
+          "severity_by_status": {
+            "failure": "medium",
+            "success": "high"
+          },
+          "summary": "Individual typosquatting scenario result requires review"
+        },
+        "integration_review": [
+          "Confirm the event reached storage and correlation ran; triage the gap before adding a rule.",
+          "Preserve composite-dependency-secret priority and its 300-second partner hold; do not claim a dependency or secret early and prevent its composite incident.",
+          "Decide fallback ordering relative to same-source-burst and reuse existing event-claim deduplication.",
+          "Set and calibrate confidence, review severity, and verify incident schema compatibility.",
+          "Add positive and benign negative tests, replay the original gap with fresh IDs, and verify no duplicate incidents or loss of grouped coverage."
+        ],
+        "limitations": [
+          "Only detects instrumented attack-sim scenario results, not equivalent real-world activity.",
+          "A rule cannot fix lost telemetry, failed correlation, or detection latency.",
+          "Legitimate lab replays also match; evaluate noise before integration."
+        ],
+        "mitre_technique": "T1195.001",
+        "rationale": "A single valid scenario run can lack the partner required by existing grouped rules. Propose individual coverage without constraining the selector to one run or artifact.",
+        "scenario": "typosquatting",
+        "schema_fields": {
+          "details.artifact": "optional evidence; not a selector constraint",
+          "details.mitre_technique": "scenario technique; not a selector constraint",
+          "details.scenario": "typosquatting",
+          "details.status": [
+            "success",
+            "failure",
+            "error"
+          ],
+          "details.tool_returncode": "optional evidence; not a selector constraint",
+          "event_id": "nonempty string; incident membership and deduplication",
+          "event_type": "attack_scenario_run",
+          "source": "attack-sim",
+          "timestamp": "ISO 8601 with timezone; event time"
+        },
+        "schema_reference": "docs/event-schema.md#attack_scenario_run",
+        "selector": {
+          "details.scenario": "typosquatting",
+          "details.status": [
+            "success",
+            "failure"
+          ],
+          "event_type": "attack_scenario_run",
+          "source": "attack-sim"
+        },
+        "status": "pending_review",
+        "title": "Single-event coverage for typosquatting",
+        "validation_cases": [
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "typosquatting",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": true,
+            "name": "scenario outcome success"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "typosquatting",
+                "status": "failure"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": true,
+            "name": "scenario outcome failure"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "typosquatting",
+                "status": "error"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "scenario outcome error"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "typosquatting",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "http_request",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "ordinary request"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "typosquatting",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "api",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "different producer"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.001",
+                "scenario": "noop",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "different scenario"
+          },
+          {
+            "event": {
+              "details": {},
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "missing scenario details"
+          }
+        ]
+      }
+    },
+    {
+      "proposal_id": "f350148b4881e8c18a103ac3384dd2a32a97c205209f7c91aa7082a1d878bc32",
+      "status": "approved",
+      "draft": {
+        "correlation": {
+          "group_by": [
+            "event_id"
+          ],
+          "kind": "single-event",
+          "min_events": 1,
+          "window_seconds": 0
+        },
+        "draft_id": "scenario-compromised-ci-step-single-event-v1",
+        "enabled": false,
+        "evidence": {
+          "event_ids": [
+            "lost"
+          ],
+          "gap_ids": [
+            "gap:lost"
+          ],
+          "outcomes": [
+            "success"
+          ]
+        },
+        "incident_template": {
+          "confidence": null,
+          "confidence_note": "Uncalibrated; reviewer must choose and evaluate scoring.",
+          "correlated_event_ids": [
+            "$event.event_id"
+          ],
+          "mitre_techniques": [
+            "$event.details.mitre_technique"
+          ],
+          "pattern": "scenario-compromised-ci-step",
+          "severity_by_status": {
+            "failure": "medium",
+            "success": "high"
+          },
+          "summary": "Individual compromised-ci-step scenario result requires review"
+        },
+        "integration_review": [
+          "Confirm the event reached storage and correlation ran; triage the gap before adding a rule.",
+          "Preserve composite-dependency-secret priority and its 300-second partner hold; do not claim a dependency or secret early and prevent its composite incident.",
+          "Decide fallback ordering relative to same-source-burst and reuse existing event-claim deduplication.",
+          "Set and calibrate confidence, review severity, and verify incident schema compatibility.",
+          "Add positive and benign negative tests, replay the original gap with fresh IDs, and verify no duplicate incidents or loss of grouped coverage."
+        ],
+        "limitations": [
+          "Only detects instrumented attack-sim scenario results, not equivalent real-world activity.",
+          "A rule cannot fix lost telemetry, failed correlation, or detection latency.",
+          "Legitimate lab replays also match; evaluate noise before integration."
+        ],
+        "mitre_technique": "T1195.002",
+        "rationale": "A single valid scenario run can lack the partner required by existing grouped rules. Propose individual coverage without constraining the selector to one run or artifact.",
+        "scenario": "compromised-ci-step",
+        "schema_fields": {
+          "details.artifact": "optional evidence; not a selector constraint",
+          "details.mitre_technique": "scenario technique; not a selector constraint",
+          "details.scenario": "compromised-ci-step",
+          "details.status": [
+            "success",
+            "failure",
+            "error"
+          ],
+          "details.tool_returncode": "optional evidence; not a selector constraint",
+          "event_id": "nonempty string; incident membership and deduplication",
+          "event_type": "attack_scenario_run",
+          "source": "attack-sim",
+          "timestamp": "ISO 8601 with timezone; event time"
+        },
+        "schema_reference": "docs/event-schema.md#attack_scenario_run",
+        "selector": {
+          "details.scenario": "compromised-ci-step",
+          "details.status": [
+            "success",
+            "failure"
+          ],
+          "event_type": "attack_scenario_run",
+          "source": "attack-sim"
+        },
+        "status": "pending_review",
+        "title": "Single-event coverage for compromised-ci-step",
+        "validation_cases": [
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "compromised-ci-step",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": true,
+            "name": "scenario outcome success"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "compromised-ci-step",
+                "status": "failure"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": true,
+            "name": "scenario outcome failure"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "compromised-ci-step",
+                "status": "error"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "scenario outcome error"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "compromised-ci-step",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "http_request",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "ordinary request"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "compromised-ci-step",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "api",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "different producer"
+          },
+          {
+            "event": {
+              "details": {
+                "mitre_technique": "T1195.002",
+                "scenario": "noop",
+                "status": "success"
+              },
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "different scenario"
+          },
+          {
+            "event": {
+              "details": {},
+              "event_id": "example-run",
+              "event_type": "attack_scenario_run",
+              "level": "INFO",
+              "logger": "attack_sim",
+              "message": "Scenario verification completed",
+              "source": "attack-sim",
+              "timestamp": "2026-01-01T00:00:00Z"
+            },
+            "matches": false,
+            "name": "missing scenario details"
+          }
+        ]
+      }
+    }
+  ],
+  "post_test_storage": {
+    "event_ids": [
+      "dependency",
+      "invalid",
+      "isolated",
+      "secret"
+    ],
+    "incidents": [
+      {
+        "pattern": "composite-dependency-secret",
+        "correlated_event_ids": [
+          "dependency",
+          "secret"
+        ]
+      },
+      {
+        "pattern": "scenario-typosquatting",
+        "correlated_event_ids": [
+          "isolated"
+        ]
+      }
+    ],
+    "provenance": "Read-only SQLite queries during review, before pytest rotated the temporary source directory. Final test state after test-driven approvals; not the original observation snapshot."
+  },
+  "omitted_metadata": [
+    "observed_at",
+    "proposal created_at",
+    "proposal reviewed_at",
+    "run timestamp",
+    "run deadline",
+    "run first_detected_at"
+  ]
+}
