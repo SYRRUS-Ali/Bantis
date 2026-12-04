@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
                 stage = "suggestions"
                 report["rule_suggestions"] = suggest_rules(report)
                 stage = "review_queue"
-                ReviewQueue(queue).enqueue(report["rule_suggestions"])
+                report["proposal_admission"] = ReviewQueue(queue).enqueue(report["rule_suggestions"])
                 stage = "report"
                 write_report(args.output, report)
                 print(json.dumps({"status": "ok", "observed_at": report["observed_at"],

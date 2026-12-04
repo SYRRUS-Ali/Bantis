@@ -180,13 +180,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with args.report.open(encoding="utf-8") as stream:
             suggestions = suggest_rules(json.load(stream))
-        ReviewQueue(queue).enqueue(suggestions)
+        admission = ReviewQueue(queue).enqueue(suggestions)
         write_report(args.output, suggestions)
     except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
         print(json.dumps({"status": "error", "error_type": type(exc).__name__,
                           "message": "Draft generation failed; previous output retained."}), file=sys.stderr)
         return 2
-    print(json.dumps({"status": "ok", "draft_count": len(suggestions["drafts"])}))
+    print(json.dumps({"status": "ok", "draft_count": len(suggestions["drafts"]),
+                      "proposal_admission": admission}))
     return 0
 
 

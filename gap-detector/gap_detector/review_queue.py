@@ -9,7 +9,7 @@ import os
 import sqlite3
 import sys
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -54,15 +54,22 @@ class ReviewQueue:
                     proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(proposal_id),
                     rule_json TEXT NOT NULL
                 )""")
+                connection.execute("CREATE INDEX IF NOT EXISTS proposals_created_at ON proposals(created_at)")
             with connection:
                 yield connection
 
-    def enqueue(self, suggestions: dict) -> None:
+    def enqueue(self, suggestions: dict) -> dict:
         """Idempotent per exact proposal; changed content needs its own review."""
+        try:
+            daily_limit = int(os.environ.get("RULE_PROPOSALS_DAILY_LIMIT", "20"))
+        except ValueError as exc:
+            raise ValueError("RULE_PROPOSALS_DAILY_LIMIT must be a nonnegative integer") from exc
+        if daily_limit < 0:
+            raise ValueError("RULE_PROPOSALS_DAILY_LIMIT must be a nonnegative integer")
         if (suggestions.get("schema_version") != 1
                 or not isinstance(suggestions.get("drafts"), list)):
             raise ValueError("unsupported suggestions")
-        rows = []
+        rows = {}
         for draft in suggestions["drafts"]:
             if (not isinstance(draft, dict) or not isinstance(draft.get("draft_id"), str)
                     or not draft["draft_id"].strip() or draft.get("enabled") is not False
@@ -70,12 +77,31 @@ class ReviewQueue:
                 raise ValueError("only inactive pending proposals may enter review")
             payload = json.dumps(draft, sort_keys=True, separators=(",", ":"), allow_nan=False)
             proposal_id = hashlib.sha256(payload.encode()).hexdigest()
-            rows.append((proposal_id, draft["draft_id"], payload,
-                         datetime.now(timezone.utc).isoformat()))
+            rows[proposal_id] = (proposal_id, draft["draft_id"], payload)
         with self._connect() as connection:
-            connection.executemany("""INSERT INTO proposals
-                (proposal_id, draft_id, draft_json, created_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT(proposal_id) DO NOTHING""", rows)
+            # Serialize admission across processes before reading the daily count.
+            connection.execute("BEGIN IMMEDIATE")
+            now = datetime.now(timezone.utc)
+            start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            end = start + timedelta(days=1)
+            used, = connection.execute(
+                "SELECT COUNT(*) FROM proposals WHERE created_at >= ? AND created_at < ?",
+                (start.isoformat(), end.isoformat()),
+            ).fetchone()
+            result = {"daily_limit": daily_limit, "inserted": 0, "existing": 0,
+                      "deferred_proposal_ids": [], "resets_at": end.isoformat()}
+            for proposal_id, row in rows.items():
+                if connection.execute("SELECT 1 FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone():
+                    result["existing"] += 1
+                elif used >= daily_limit:
+                    result["deferred_proposal_ids"].append(proposal_id)
+                else:
+                    connection.execute("""INSERT INTO proposals
+                        (proposal_id, draft_id, draft_json, created_at) VALUES (?, ?, ?, ?)""",
+                        (*row, now.isoformat()))
+                    used += 1
+                    result["inserted"] += 1
+            return result
 
     @staticmethod
     def _record(row) -> dict:

@@ -207,7 +207,46 @@ Close the gap only after the original conditions pass with fresh event IDs.
 
 ## Human review queue
 
-Both the comparison service and the offline suggester enqueue every proposal
+### Daily proposal limit
+
+Each queue admits at most **20 new proposals per UTC calendar day** by default.
+Set `RULE_PROPOSALS_DAILY_LIMIT` to a nonnegative integer in every writer's
+environment to change the cap; `0` pauses new admissions. Invalid values fail
+the check and preserve the previous output. For example, from `gap-detector/`:
+
+```bash
+RULE_PROPOSALS_DAILY_LIMIT=10 python -m gap_detector --history /tmp/bantis-purple/attack.log --output /tmp/bantis-purple/gaps.json
+```
+
+The limit is shared by service and offline generation when they use the same
+queue file. Use one shared `--review-queue` and consistent configuration for
+all writers; separate queues have separate quotas. A SQLite write transaction
+serializes counting and insertion across processes. Stored creation times
+preserve consumption across restarts, with a new allowance at midnight UTC.
+Approving or rejecting a proposal does not release its slot. Identical
+content hashes, including repeats within one batch, consume no additional
+slots; changed proposal content counts as new. Existing queue entries remain
+available for review even when the limit is zero.
+
+Excess proposals are deferred rather than inserted. Drafts and gap findings
+remain in the report, and existing comparison exit codes are unchanged. The
+service report includes `proposal_admission` with `daily_limit`, `inserted`,
+`existing`, `deferred_proposal_ids`, and `resets_at`. The offline generator
+emits the same admission summary on stdout while preserving its draft-file
+format. Counts refer to unique content hashes in that submission. A draft's
+presence in the report alone does not mean it entered the queue.
+
+There is no deferred backlog or automatic midnight job: a later polling pass
+or explicit rerun retries the drafts against the new day's allowance. Keep
+the original evidence if a gap might disappear before that retry. This cap
+limits queue admission, not computation or the number of drafts in a report.
+Retain queue history: deleting entries or replacing the queue also removes
+the usage records. Existing entries above a newly lowered cap are retained,
+and new admissions wait until the next day or a configuration change.
+
+### Queue operations
+
+Both the comparison service and the offline suggester submit every proposal
 before publishing their JSON output. New proposals stop at `pending_review`
 (pending review), with `enabled: false`, following M4's human-in-the-loop
 principle. The default queue path is the full output filename followed by
