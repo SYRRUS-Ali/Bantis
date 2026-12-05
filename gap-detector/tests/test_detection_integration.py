@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -103,6 +104,11 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
             )
             assert result.returncode == 0, result.stderr
             assert json.loads(offline.read_text()) == report["rule_suggestions"]
+            # Settle the isolated fixture's server receipt time before approval.
+            # Old producer timestamps alone must not bypass the burst quiet period.
+            with sqlite3.connect(tmp_path / "detection.db") as database:
+                database.execute("UPDATE events SET received_at = ? WHERE event_id = 'isolated'",
+                                 ((datetime.now(timezone.utc) - timedelta(seconds=61)).isoformat(),))
             queue = ReviewQueue(queue_path(output))
             pending = queue.list()
             assert len(pending) == len(drafts)

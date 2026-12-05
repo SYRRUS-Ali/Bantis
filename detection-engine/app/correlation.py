@@ -115,10 +115,9 @@ def _burst_is_settled(cluster: list[EventORM], now: datetime) -> bool:
     return quiet or held_too_long
 
 
-def _find_same_source_incidents(
+def _same_source_clusters(
     events: list[EventORM], claimed: set[str], now: datetime | None = None
-) -> list[IncidentORM]:
-    incidents: list[IncidentORM] = []
+) -> list[list[EventORM]]:
     by_source: dict[str, list[EventORM]] = {}
     for event in events:
         if event.event_id in claimed:
@@ -129,15 +128,24 @@ def _find_same_source_incidents(
             continue
         by_source.setdefault(event.source, []).append(event)
 
+    clusters = []
     for source_events in by_source.values():
         source_events.sort(key=lambda e: e.timestamp)
-        for cluster in _cluster_by_gap(source_events, SAME_SOURCE_WINDOW_SECONDS):
-            if len(cluster) < 2:
-                continue
-            if now is not None and not _burst_is_settled(cluster, now):
-                continue
-            incidents.append(_build_same_source_incident(cluster))
-            claimed.update(e.event_id for e in cluster)
+        clusters.extend(_cluster_by_gap(source_events, SAME_SOURCE_WINDOW_SECONDS))
+    return clusters
+
+
+def _find_same_source_incidents(
+    events: list[EventORM], claimed: set[str], now: datetime | None = None
+) -> list[IncidentORM]:
+    incidents: list[IncidentORM] = []
+    for cluster in _same_source_clusters(events, claimed, now):
+        if len(cluster) < 2:
+            continue
+        if now is not None and not _burst_is_settled(cluster, now):
+            continue
+        incidents.append(_build_same_source_incident(cluster))
+        claimed.update(e.event_id for e in cluster)
 
     return incidents
 
@@ -237,9 +245,15 @@ def correlate(events: list[EventORM], now: datetime | None = None, *, rules: lis
     incidents.extend(_find_composite_incidents(events, claimed))
     incidents.extend(_find_untrusted_registry_incidents(events, claimed))
     incidents.extend(_find_same_source_incidents(events, claimed, now))
+    unsettled = {
+        event.event_id
+        for cluster in _same_source_clusters(events, claimed, now)
+        if now is not None and not _burst_is_settled(cluster, now)
+        for event in cluster
+    } if now is not None and rules else set()
     for rule in rules or []:
         for event in events:
-            if (event.event_id in claimed or event.source != "attack-sim"
+            if (event.event_id in claimed or event.event_id in unsettled or event.source != "attack-sim"
                     or event.event_type != "attack_scenario_run"
                     or _scenario_name(event) != rule["scenario"]
                     or (event.details or {}).get("status") not in ("success", "failure")):

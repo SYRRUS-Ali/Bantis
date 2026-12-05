@@ -44,7 +44,9 @@ The example abbreviates `scenarios`; the API always returns all four, sorted
 by name. Composite dependency/secret and generic burst detection are listed
 under `conditional_patterns` rather than counted as standalone coverage:
 they need additional events. Approved dependency/secret fallbacks still wait
-for the normal 300-second partner hold. This percentage describes enabled
+for the normal 300-second partner hold. Other scheduled fallbacks wait for
+the source cluster's 60-second quiet period, preserving burst priority.
+This percentage describes enabled
 rule configuration, not measured detection rate, scheduler health, telemetry
 delivery, or effectiveness against activity outside the lab. An unavailable
 or invalid registry contributes no standalone coverage and logs the existing

@@ -323,7 +323,10 @@ filename. Recreate the container after changing this environment configuration.
 
 Approved rules run after composite, untrusted-registry, and same-source-burst
 rules. Scheduled passes keep dependency/secret candidates available for their
-300-second composite partner window before applying a fallback. Matching success
+300-second composite partner window before applying a fallback. Other scheduled
+fallbacks wait for the source cluster to settle (60 seconds of quiet or the
+600-second maximum hold), so approval cannot split a growing burst. Batch
+correlation still treats its input as complete. Matching success
 and failure outcomes produce high and medium severity respectively, with the
 reviewed confidence score and scenario's canonical MITRE technique. Existing
 incident claims prevent duplicate incidents across passes and restarts. Approval

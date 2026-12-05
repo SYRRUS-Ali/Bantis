@@ -54,6 +54,53 @@ def test_composite_hold_priority_and_burst_priority():
     assert burst.pattern == "same-source-burst"
 
 
+def test_scheduled_approved_fallback_does_not_claim_a_growing_burst():
+    first = event("first", "typosquatting")
+    start = first.received_at
+    active = [rule("typosquatting")]
+    assert correlate([first], now=start, rules=active) == []
+    second = event("second", "typosquatting", timestamp=start + timedelta(seconds=50),
+                   received_at=start + timedelta(seconds=50))
+    assert correlate([first, second], now=start + timedelta(seconds=60), rules=active) == []
+    burst, = correlate([first, second], now=start + timedelta(seconds=110), rules=active)
+    assert burst.pattern == "same-source-burst"
+    assert set(burst.correlated_event_ids) == {"first", "second"}
+
+
+def test_scheduled_isolated_approved_fallback_waits_for_burst_quiet_period():
+    isolated = event("isolated", "typosquatting")
+    start = isolated.received_at
+    active = [rule("typosquatting")]
+    assert correlate([isolated], now=start + timedelta(seconds=59), rules=active) == []
+    incident, = correlate([isolated], now=start + timedelta(seconds=60), rules=active)
+    assert incident.pattern == "scenario-typosquatting"
+
+
+def test_approved_burst_priority_persists_across_scheduled_passes(tmp_path, monkeypatch):
+    registry(tmp_path, monkeypatch, payload=rule("typosquatting"))
+    engine = create_engine(f"sqlite:///{tmp_path / 'scheduled.db'}")
+    Base.metadata.create_all(bind=engine)
+    first = event("first", "typosquatting")
+    start = first.received_at
+    try:
+        with Session(engine) as session:
+            session.add(first)
+            session.commit()
+            assert run_correlation(session, now=start) == []
+            session.add(event("second", "typosquatting", timestamp=start + timedelta(seconds=50),
+                              received_at=start + timedelta(seconds=50)))
+            session.commit()
+            assert run_correlation(session, now=start + timedelta(seconds=60)) == []
+            incident, = run_correlation(session, now=start + timedelta(seconds=110))
+            assert incident.pattern == "same-source-burst"
+        with Session(engine) as session:
+            assert run_correlation(session, now=start + timedelta(seconds=120)) == []
+            stored, = session.query(IncidentORM).all()
+            assert set(stored.correlated_event_ids) == {"first", "second"}
+    finally:
+        engine.dispose()
+
+
 @pytest.mark.parametrize("changes", [
     {"source": "api"}, {"event_type": "http_request"},
     {"details": {"scenario": "malicious-dependency", "status": "error"}},
