@@ -57,6 +57,20 @@ Operational weekly review and deployed-range validation remain outside the
 available evidence; see the [rule assessments](docs/rule-quality-review.md)
 and [verified integration finding](docs/integration-findings.md).
 
+## Maintenance mode and M8
+
+The main workstream now moves to diploma preparation. Bantis stays in
+[maintenance mode](docs/maintenance-mode.md), with a minimum of two substantive,
+reviewable commits per day planned within short maintenance sessions. Keep
+changes useful and verification honest; commit volume does not measure security
+or academic progress. Commits remain manual.
+
+[M8's mini scope](docs/m8-scope.md) prioritizes a basic NIST CSF 2.0 evidence
+profile: eight selected outcomes across the six functions, up to three follow-up
+actions, and a short diploma summary using existing lab evidence. The initial
+budget is five short daily sessions plus closeout review. M8 is planned, not
+complete; no compliance claim, platform expansion or new release is implied.
+
 ## Quick start
 
 ### Requirements
