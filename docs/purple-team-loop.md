@@ -1,4 +1,4 @@
-# Purple Team Loop: M2 Scenarios to M3 Incidents
+# Purple Team Loop: Architecture and Operator Workflow
 
 This process turns an M2 attack-sim run that produces no M3 Detection Engine
 incident into a tracked improvement and a repeatable verification. It defines
@@ -10,7 +10,8 @@ response authorization remain operator responsibilities.
 The [scenario-to-rule suggester](../gap-detector/README.md#scenario-to-rule-suggester)
 adds an inactive correlation draft for each scenario with an outstanding gap.
 Treat it as a proposal for the repair step: verify telemetry and scheduler
-health first, review rule ordering and noise, then implement and replay.
+health first, review rule ordering and noise, then approve a supported rule
+with evaluated confidence or implement a separate repair and replay.
 Generating a draft does not close the gap or enable a detection rule.
 
 Use the [scenario reference](scenarios.md), [event schema](event-schema.md),
@@ -18,6 +19,161 @@ Use the [scenario reference](scenarios.md), [event schema](event-schema.md),
 [Detection Engine guide](../detection-engine/README.md) together. The
 [M3 closure](m3-closure.md) is a historical snapshot; scheduled correlation
 and the dashboard have since been added.
+
+## Architecture
+
+M7 closes the feedback path from an observed M2 miss to a reviewed M3 rule.
+The comparison and drafting path works without a model provider. The
+[M7 closure](m7-closure.md) records delivered scope, verification, limitations,
+and the proposed release tag.
+
+```mermaid
+flowchart TD
+    A["M2 attack-sim: result + event ID"] -->|"structured producer history"| H["attack.log"]
+    A -->|"HTTP POST /events"| E["M3 event storage"]
+    E --> C["Scheduled or explicit batch correlation"]
+    C --> I["Persisted incidents + event claims"]
+    I -->|"GET /incidents: two full scans"| G["Gap Detector"]
+    H --> G
+    G --> R["Atomic gaps.json + inactive drafts"]
+    G -->|"Daily admission limit"| Q["SQLite proposals queue"]
+    Q --> P["Pending suggestions API / review CLI"]
+    P --> O["Operator checks evidence, noise and scoring"]
+    O -->|"Approve: one transaction"| V["Decision + active_rules registry"]
+    O -->|"Reject"| Q
+    V -->|"Read afresh each pass"| C
+    V --> K["GET /coverage: configured standalone coverage"]
+    I --> D["Dashboard / optional Copilot and response path"]
+    C -->|"Fresh-ID replay"| G
+```
+
+The diagram's replay edge represents an operator-run exercise and comparison,
+not an autonomous attack runner. A reported gap never invokes an attack,
+approves a rule, or authorizes a Response Controller action.
+
+### Components and boundaries
+
+| Component | Responsibility | Implementation |
+| --- | --- | --- |
+| M2 producer | Verify a scenario, emit a stable execution event ID and outcome, preserve history independently of forwarding | [Scenario contract](../attack-sim/scenarios/base.py), [logging and HTTP forwarding](../attack-sim/logging_config.py) |
+| M3 ingestion and correlation | Persist accepted events, apply grouped and approved rules, commit incidents and exclusive event claims | [Events API](../detection-engine/app/routers/events.py), [correlation](../detection-engine/app/correlation.py) |
+| Incident reader | Read every unfiltered incident page twice and require agreeing snapshots | [IncidentClient](../gap-detector/gap_detector/client.py) |
+| Gap comparison | Validate/deduplicate history, join exact event IDs, classify outcomes by deadline | [Core](../gap-detector/gap_detector/core.py), [CLI](../gap-detector/gap_detector/cli.py) |
+| Draft generator | Produce fixed schema-based inactive single-event proposals for outstanding uncovered scenarios | [Suggester](../gap-detector/gap_detector/suggester.py) |
+| Queue and reviewer | Limit admission, preserve exact proposal snapshots, record review decisions, compile supported approved rules | [ReviewQueue and CLI](../gap-detector/gap_detector/review_queue.py) |
+| M3 registry reader | Read approved active entries without modifying the queue; fall back to built-ins if unavailable/invalid | [Approved rules loader](../detection-engine/app/approved_rules.py) |
+| Inspection APIs | Expose current pending proposals separately from configured standalone coverage | [Pending API](../gap-detector/gap_detector/api.py), [coverage API](../detection-engine/app/routers/coverage.py) |
+| Full-batch hook | Save producer history, finish correlation, compare before temporary API shutdown, fail on gaps/incomplete checks | [M2 baseline runner](../tests/run_m2_baseline.py), [hook tests](../tests/test_m2_post_run.py) |
+
+M3 remains the incident store. The Gap Detector reads it and writes separate
+reports and queue records; it never fabricates an incident to improve a score.
+Dashboard/Copilot/Response Controller consume incidents through their existing
+paths. Rule review is a host-local CLI operation, separate from response approval.
+
+### Data and persistence
+
+| Artifact | Contents and lifecycle |
+| --- | --- |
+| Producer history | Structured `attack_scenario_run` envelopes with `event_id`, timezone-aware timestamp, source, scenario and status. Human CLI result lines may coexist. Keep raw logs private; they may contain tool output. |
+| M3 database | Events, incidents and event claims. Claims plus correlation retries prevent an event being assigned again on later passes. Retain incident history for comparison. |
+| Gap report | Version 1 JSON with observation time, source/timing configuration, per-run states, counts, suggestions and `proposal_admission`. Replaced atomically after successful processing. Raw messages and credentials are excluded. |
+| Review SQLite database | `proposals` holds content-hashed draft snapshots and review metadata; `active_rules` holds supported compiled approved definitions. Default path is the output filename plus `.review.sqlite3`. |
+
+A draft ID identifies a scenario-rule family. A proposal ID is SHA-256 over
+the canonical full draft content, including its evidence: changed evidence or
+definition creates a distinct proposal requiring review. Replaying identical
+content preserves the original decision. The nested draft always retains
+`pending_review` and `enabled: false`; the queue's outer status is authoritative.
+
+History parsing rejects malformed scenario records, conflicting duplicates,
+empty/inconclusive history and unfinished final lines. Identical IDs deduplicate.
+The incident client rejects malformed pages, repeated IDs, changed totals and
+disagreeing scans. Two offset scans reduce pagination races but are not a
+transactional database snapshot. A busy stream may require retrying later.
+
+Queue admission and report replacement are separate transactions. A report
+write failure can leave a queued proposal; content-hash deduplication makes a
+retry safe. A queue failure prevents new output publication. Existing output
+may therefore be stale: inspect `observed_at` and process health. Polling retries
+failed checks; it is not an append-only audit history or a ticket tracker.
+
+### Draft admission, review and activation
+
+Only outstanding `gap` runs generate suggestions. `pending`, `invalid`, and
+`late_detection` do not. If any valid run of the same scenario is already
+detected or late-detected in the current report, drafting suppresses a redundant
+scenario rule; other missed runs remain visible as gaps. Investigate partial
+coverage rather than treating the suppressed suggestion as a repaired miss.
+
+Admission defaults to 20 new proposal hashes per queue per UTC day, configured
+by `RULE_PROPOSALS_DAILY_LIMIT`. A serialized SQLite transaction counts and
+inserts; restarts and review decisions do not replenish quota. Identical drafts
+cost no new slot, and zero pauses new admission. Excess drafts remain visible
+in output with deferred IDs. A later poll or explicit rerun retries them; there
+is no stored backlog or midnight worker. Use one shared queue and consistent
+configuration across writers; separate files have separate quotas.
+
+Review transitions are `pending_review → approved` or `pending_review → rejected`.
+Reviewer identity and reason are required, and approval also requires confidence
+in `[0, 1]`. Approval validates the fixed selector/correlation/template contract
+and registers the compiled rule in the same transaction as the decision.
+Concurrent decisions allow one winner; a second active rule for the same scenario
+fails without replacing it. The CLI does not expose active-rule removal or replacement.
+
+M3 loads the registry at `DETECTION_RULE_REVIEW_QUEUE` on each pass, read-only.
+Approval itself creates no incident. The next pass may claim stored historical
+events, producing late detections; verify repairs using fresh execution IDs.
+Built-in priority is composite, untrusted-registry pull, then same-source burst,
+followed by approved single-event fallbacks. Scheduled fallbacks respect composite
+partner holding and burst settlement, including isolated candidates. Complete
+batch passes treat their input as finished and do not wait. See the reproduced
+[timing conflict and fix](integration-findings.md).
+
+### APIs and measurements
+
+| API | Meaning |
+| --- | --- |
+| M3 `POST /events` | Ingest a structured event; producer history still needs separate capture. |
+| M3 `GET /incidents` and `GET /incidents/{id}/events` | Persisted incident membership and contributing evidence. |
+| M3 `GET /coverage` | `covered_scenarios / 4 * 100`, counting configured approved standalone rules. Includes per-scenario active IDs and conditional patterns; no rules means 0%, despite grouped coverage. |
+| Separate local `GET /rules/suggestions/pending` | Full pending queue records; approved/rejected records excluded. No approval HTTP route is provided. |
+
+Configured coverage, observed per-run detection, and the baseline's expected
+pattern scorecard are different measurements. An active rule does not prove
+ingestion, scheduler health, a timely incident, or real-world attack coverage.
+An unavailable registry yields no standalone coverage and an M3 warning.
+The pending API returns 503 on queue failure. Both inspection APIs disable caching.
+
+### Local topology and configuration
+
+M3 is a FastAPI process with its event/incident database and scheduler. The Gap
+Detector is a one-shot or polling CLI, with no listener unless the separate
+pending API is started. The latter binds to loopback; use a distinct port from
+the dashboard. Host CLI writers and M3 must refer to the same queue, even when
+container paths differ. See [Compose queue mapping](../gap-detector/README.md#activate-approved-rules-in-m3).
+
+| Setting | Default / effect |
+| --- | --- |
+| Producer `DETECTION_ENGINE_URL` | Opts attack-sim into HTTP forwarding; save stdout independently. |
+| M3 `DATABASE_URL` | Event and incident store; keep disposable tests separate from operational data. |
+| M3 `CORRELATION_INTERVAL_SECONDS` | 10 seconds; `0` disables scheduled passes. |
+| M3 `DETECTION_RULE_REVIEW_QUEUE` | Unset: built-ins only; set to the shared registry path to use approved rules. |
+| Gap CLI `--detection-url` | `http://127.0.0.1:8000`. |
+| Gap CLI `--wait-seconds` / `--deadline` | Per-run 330-second allowance or one fixed batch cutoff; mutually exclusive. |
+| Gap CLI `--interval` | `0`: one-shot; positive: foreground polling seconds. |
+| Generator `--review-queue` / reviewer `--queue` | Explicitly choose a common queue; otherwise generators derive a path from their output file. |
+| Writer `RULE_PROPOSALS_DAILY_LIMIT` | 20 per queue per UTC day; nonnegative integer. |
+
+M3 ingestion and the pending API are intended for a trusted local environment;
+they do not authenticate event producers or review readers. Local filesystem
+permissions protect the queue, and reviewer names are supplied by the operator,
+not authenticated identities. Queue history is not tamper-evident. A draft is
+neither arbitrary executable code nor response authorization.
+
+For full local start/capture/compare/review commands, use the
+[Gap Detector guide](../gap-detector/README.md) and
+[M3 coverage start instructions](../detection-engine/README.md#detection-coverage-api).
+All scenario execution belongs in the disposable lab described below.
 
 ## Definition and decision rule
 
@@ -115,7 +271,8 @@ The [M2 baseline](m2-detection-baseline.md) runs all four scenarios together:
 | --- | --- |
 | Dependency plus secret within 300 seconds | `composite-dependency-secret` references both event IDs, including when both attacks were defended. |
 | Compromised CI step plus typosquatting, same source within 60 seconds | `same-source-burst` references both IDs after scheduled settling, provided another rule has not already claimed them. |
-| Any one M2 scenario in isolation | No dedicated single-scenario incident rule exists. Record a known coverage gap after the deadline. |
+| Any one M2 scenario in isolation, no approved rule configured | No built-in dedicated single-scenario rule. Record a known coverage gap after the deadline. |
+| Isolated scenario with an approved active rule configured in M3 | A single-event fallback can detect it after scheduled holds; verify exact event membership and deadline. |
 | Invalid `error` outcome | Excluded from correlation; repair the exercise. |
 
 An isolated scenario is an intentional negative case in the current
@@ -212,7 +369,7 @@ Review these cases when applying the workflow:
 
 1. A paired M2 baseline produces both expected patterns and all four run IDs
    are represented through their event IDs: no gap.
-2. An isolated valid `compromised-ci-step` produces an event but no incident:
+2. An isolated valid `compromised-ci-step` without an approved active fallback produces an event but no incident:
    open a known coverage limitation, even if a different run has an incident.
 3. A valid defended attempt loses its forwarding event: open a telemetry gap;
    prevention did not establish detection.
@@ -233,9 +390,12 @@ installed, validate current rules, scheduling, and scorecards:
 ```bash
 range/.venv/bin/python detection-engine/tests/evaluate_correlation_rules.py
 (cd detection-engine && ../range/.venv/bin/python -m pytest tests/test_correlation.py tests/test_scheduler.py tests/test_scorecard.py -q)
+(cd gap-detector && ../range/.venv/bin/python -m pytest tests -q)
+range/.venv/bin/python -m pytest tests/test_e2e_composite_incident.py tests/test_m2_post_run.py -q
 git diff --check
 ```
 
-These checks do not automate the gap workflow or assert that isolated scenarios
-are now detected. A future remediation must add a check for its exact original
-miss and suitable benign cases, then repeat the exercise with fresh event IDs.
+These checks exercise the automated comparison, drafting, queue and controlled
+integration paths. They do not replace operator triage or establish live-range
+coverage. Each remediation needs its exact original miss and suitable benign
+cases, followed by a fresh-ID replay under the original conditions.
