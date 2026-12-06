@@ -12,8 +12,8 @@ Bantis is designed for one trusted operator and one local environment. It is not
 | --- | --- |
 | [Range](range/README.md) | FastAPI, PostgreSQL, Redis, and Nginx application stack with structured event logging. |
 | [Attack Simulator](attack-sim/README.md) | Four supply-chain scenarios: malicious dependency, leaked secret, compromised CI step, and typosquatting. |
-| [Detection Engine](detection-engine/README.md) | Event ingestion, three correlation patterns, incident API, scorecard, and optional Telegram alerts for critical incidents. |
-| [Gap Detector](gap-detector/README.md) | Compares saved attack-sim history with persisted incidents, reports detection gaps, and suggests inactive scenario-based correlation drafts. |
+| [Detection Engine](detection-engine/README.md) | Event ingestion, three built-in correlation patterns, approved scenario fallbacks, incident and coverage APIs, scorecard, and optional Telegram alerts for critical incidents. |
+| [Gap Detector](gap-detector/README.md) | Compares producer history with incidents, reports gaps, drafts inactive rules, and provides a daily-limited review queue with manual approval and a pending-suggestions API. |
 | [AI Copilot](ai-copilot/README.md) | Optional Claude-based incident analysis and follow-up answers. Recommendations do not execute actions. |
 | [Dashboard](dashboard/README.md) | Setup wizard, service orchestration, live logs, incidents, evidence, live feed, audit history, and optional response review. |
 | [Response Controller](response-controller/README.md) | Host-local policy, approval, execution, stop, rollback, and audit controls, separate from Copilot. |
@@ -22,6 +22,11 @@ Bantis is designed for one trusted operator and one local environment. It is not
 flowchart LR
     R[Range] --> E[Detection Engine]
     A[Attack Simulator] --> E
+    A -->|saved producer history| G[Gap Detector]
+    E -->|persisted incident membership| G
+    G --> Q[Rule review queue]
+    Q -->|operator approval| V[Active rule registry]
+    V -->|read on correlation passes| E
     E --> C[Optional Copilot]
     E --> D[Dashboard]
     C --> D
@@ -30,6 +35,27 @@ flowchart LR
 ```
 
 The wizard starts the managed Docker Compose services. The Dashboard itself runs on the host and does not receive the Docker socket. The Response Controller remains a host-local tool with its own state and authorization.
+
+## M7: Purple Team loop
+
+M7 delivers the feedback path from a missed M2 execution to a reviewed M3
+fallback rule: deadline-based comparison, inactive drafts, persistent review
+decisions, daily queue admission limits, hot-loaded approved rules, and
+`GET /coverage` for configured standalone coverage. The batch baseline checks
+producer evidence before shutting down its temporary Detection Engine.
+
+The [complete architecture and operator workflow](docs/purple-team-loop.md)
+explains data flow, timing, storage, APIs, failure behavior and ownership.
+The [M7 closure](docs/m7-closure.md) records delivered scope and local
+verification, with **`v1.1.0-purple-team-loop`** proposed as the next release
+tag after review. The existing version above remains the last released version.
+The tag is not created by this documentation update.
+
+Configured coverage is not a measured detection success rate. Proposals remain
+inactive until explicit review, and telemetry loss requires pipeline repair.
+Operational weekly review and deployed-range validation remain outside the
+available evidence; see the [rule assessments](docs/rule-quality-review.md)
+and [verified integration finding](docs/integration-findings.md).
 
 ## Quick start
 
