@@ -48,6 +48,11 @@ the [Purple Team architecture](purple-team-loop.md),
 
 ## Selected outcomes and evidence candidates
 
+The separate [static MITRE-to-CSF lookup](mitre-mapping.md#static-mitre-to-nist-csf-mapping)
+relates M2's declared and contextual techniques to selected outcomes. It supplies
+threat context only; it neither expands this eight-outcome profile nor assigns
+achievement ratings.
+
 The IDs below come from the official Core. Local interpretations are project
 paraphrases. Evidence links are starting points to inspect, not completed
 Current Profile ratings or proof of the full outcome.

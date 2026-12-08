@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "framework": "NIST CSF 2.0",
+  "mapping_kind": "project-authored-manual",
+  "nist_reference": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf",
+  "mappings": {
+    "T1195.001": {
+      "scope": "emitted",
+      "scenarios": ["malicious-dependency", "typosquatting"],
+      "csf_subcategory": "ID.RA-09",
+      "outcome_summary": "Assess software authenticity and integrity before acquisition or use.",
+      "rationale": "Dependency substitution and misleading package names motivate checks of package identity and integrity before installation.",
+      "limitation": "A failed installation or successful local simulation does not establish package authenticity verification.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1195/001/"
+    },
+    "T1195.002": {
+      "scope": "emitted",
+      "scenarios": ["compromised-ci-step"],
+      "csf_subcategory": "PR.PS-01",
+      "outcome_summary": "Apply configuration management practices.",
+      "rationale": "A modified CI workflow is a configuration-integrity concern; reviewed workflow changes and protected configuration baselines address this scenario.",
+      "limitation": "The harmless injected marker models a workflow change, not the full range of software supply-chain compromise.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1195/002/"
+    },
+    "T1552.001": {
+      "scope": "emitted",
+      "scenarios": ["leaked-secret"],
+      "csf_subcategory": "PR.DS-01",
+      "outcome_summary": "Protect stored data, including confidentiality and integrity.",
+      "rationale": "Credentials embedded in repository files expose stored sensitive data; restricting exposure and using appropriate secret storage address that risk.",
+      "limitation": "Finding a synthetic secret is evidence of a scanner exercise, not proof of organization-wide data protection or real credential revocation.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1552/001/"
+    },
+    "T1059": {
+      "scope": "contextual",
+      "scenarios": ["malicious-dependency", "compromised-ci-step"],
+      "csf_subcategory": "PR.PS-05",
+      "outcome_summary": "Prevent unauthorized software installation and execution.",
+      "rationale": "Limiting unauthorized interpreter and script execution is relevant if a malicious dependency or workflow step runs a payload.",
+      "limitation": "M2 does not emit this secondary technique or demonstrate general script-execution prevention.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1059/"
+    },
+    "T1078": {
+      "scope": "contextual",
+      "scenarios": ["leaked-secret"],
+      "csf_subcategory": "PR.AA-05",
+      "outcome_summary": "Manage and review access permissions using least privilege and separation of duties.",
+      "rationale": "Constraining permissions limits what an attacker could do with a reused valid account after a credential leak.",
+      "limitation": "Least privilege limits impact but does not itself detect account misuse; M2 does not authenticate using the synthetic leaked credential.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1078/"
+    },
+    "T1027": {
+      "scope": "contextual",
+      "scenarios": ["typosquatting"],
+      "csf_subcategory": "DE.CM-09",
+      "outcome_summary": "Monitor software, runtime environments and associated data for adverse events.",
+      "rationale": "Software and runtime monitoring is relevant when a misleading package also conceals a payload; this is an indirect detection relationship.",
+      "limitation": "M2 does not emit this secondary technique or test obfuscation analysis; monitoring alone does not guarantee concealed payload detection.",
+      "mitre_reference": "https://attack.mitre.org/techniques/T1027/"
+    }
+  }
+}
