@@ -558,6 +558,23 @@ requests. Filters and pagination survive opening and closing incident detail.
 
 ## Incidents and AI analysis
 
+Incident rows automatically show related NIST CSF 2.0 IDs below their MITRE
+techniques. Open an incident to see each technique-to-outcome relationship,
+summary, rationale, mapping scope and limitation. Composite incidents show all
+matched techniques; repeated technique IDs produce one relationship. Unknown
+techniques are identified explicitly, and incidents without matches show an
+empty-state message.
+
+The authenticated dashboard list and detail APIs add `nist_csf_controls` and
+`unmapped_mitre_techniques`, computed from the incident's MITRE IDs and the
+canonical [static lookup](../docs/data/mitre-nist-csf.json). Upstream-supplied
+mapping fields are ignored. These are project-authored relationships, not
+evidence of control implementation or effectiveness. Contextual mappings remain
+labeled as contextual. The lookup is loaded at dashboard process startup from
+the repository; retain `docs/data/mitre-nist-csf.json` when deploying the host
+dashboard and restart after editing the table. Incident storage and M3's
+`/coverage` calculation are unchanged.
+
 Open **http://127.0.0.1:8200/incidents** or select **Incidents**. Severity,
 exact pattern, UTC start time, and pagination use the Detection Engine query API.
 Opening and closing an investigation preserves the current list state.

@@ -113,6 +113,33 @@ def login(client):
     return response
 
 
+def test_incident_list_and_detail_include_canonical_csf_mapping(stack):
+    client, _, _ = stack
+    login(client)
+    for incident in [client.get("/api/incidents").json()["items"][0],
+                     client.get("/api/incidents/incident-1").json()]:
+        control, = incident["nist_csf_controls"]
+        assert control["mitre_technique"] == "T1195.001"
+        assert control["csf_subcategory"] == "ID.RA-09"
+        assert control["rationale"] and control["limitation"]
+        assert incident["unmapped_mitre_techniques"] == []
+
+
+def test_csf_mapping_handles_composites_duplicates_unknown_and_context():
+    from bantis_dashboard.detection import Incident
+
+    incident = Incident.model_validate({**INCIDENT, "mitre_techniques": [
+        "T1195.001", "T1552.001", "T1195.001", "T0000", "T1059", "T0000"],
+        "nist_csf_controls": [{"csf_subcategory": "untrusted upstream value"}]})
+    data = incident.model_dump()
+    assert [control["csf_subcategory"] for control in data["nist_csf_controls"]] == [
+        "ID.RA-09", "PR.DS-01", "PR.PS-05"]
+    assert data["nist_csf_controls"][-1]["scope"] == "contextual"
+    assert data["unmapped_mitre_techniques"] == ["T0000"]
+    incident.mitre_techniques = []
+    assert incident.model_dump()["nist_csf_controls"] == []
+
+
 def snapshot(ws):
     value = ws.receive_json()
     if value["sequence"] == 0:

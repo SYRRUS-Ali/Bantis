@@ -1,10 +1,15 @@
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, computed_field, field_validator
+
+_CSF_TABLE = json.loads(
+    (Path(__file__).resolve().parents[2] / "docs/data/mitre-nist-csf.json").read_text()
+)
 
 Severity = Literal["low", "medium", "high", "critical"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -29,6 +34,26 @@ class Incident(BaseModel):
     severity: Severity
     confidence: float = Field(ge=0, le=1)
     summary: str
+
+    @computed_field
+    @property
+    def nist_csf_controls(self) -> list[dict[str, str]]:
+        """Enrich at presentation time from the project's canonical static table."""
+        return [
+            {"mitre_technique": technique,
+             "csf_subcategory": row["csf_subcategory"],
+             "outcome_summary": row["outcome_summary"],
+             "rationale": row["rationale"], "limitation": row["limitation"],
+             "scope": row["scope"]}
+            for technique in dict.fromkeys(self.mitre_techniques)
+            if (row := _CSF_TABLE["mappings"].get(technique)) is not None
+        ]
+
+    @computed_field
+    @property
+    def unmapped_mitre_techniques(self) -> list[str]:
+        return [technique for technique in dict.fromkeys(self.mitre_techniques)
+                if technique not in _CSF_TABLE["mappings"]]
 
     @field_validator("created_at")
     @classmethod

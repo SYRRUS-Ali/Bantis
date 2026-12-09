@@ -148,7 +148,10 @@ async function loadIncidents() {
       const link = node("button", incident.summary, "incident-link");
       link.type = "button"; link.addEventListener("click", () => showIncident(incident.incident_id));
       description.append(link, node("span", incident.pattern, "pattern-label"));
-      row.append(severity, description, node("td", incident.mitre_techniques.join(", ") || "—"),
+      const techniques = node("td", incident.mitre_techniques.join(", ") || "—");
+      const controls = [...new Set((incident.nist_csf_controls || []).map((item) => item.csf_subcategory))];
+      techniques.append(node("span", controls.length ? `NIST CSF: ${controls.join(", ")}` : "NIST CSF: no mapping", "pattern-label"));
+      row.append(severity, description, techniques,
         node("td", `${Math.round(incident.confidence * 100)}%`), node("td", time(incident.created_at)));
       return row;
     });
@@ -244,7 +247,22 @@ async function showIncident(id) {
       ["MITRE techniques", incident.mitre_techniques.join(", ") || "—"], ["Correlation window", `${incident.window_seconds} seconds`]]) {
       facts.append(node("dt", label), node("dd", value));
     }
-    $("detail-content").append(facts, node("h3", "Evidence timeline"));
+    $("detail-content").append(facts, node("h3", "Related NIST CSF 2.0 outcomes"));
+    $("detail-content").append(node("p", "Project-authored relationships. They do not establish control implementation or effectiveness."));
+    for (const control of incident.nist_csf_controls || []) {
+      const entry = node("article", undefined, "evidence-entry");
+      entry.append(node("h4", `${control.mitre_technique} → ${control.csf_subcategory}`),
+        node("p", control.outcome_summary), node("p", control.rationale),
+        node("p", `Mapping scope: ${control.scope}. ${control.limitation}`));
+      $("detail-content").append(entry);
+    }
+    if (!(incident.nist_csf_controls || []).length) {
+      $("detail-content").append(node("p", "No mapped CSF outcome for this incident."));
+    }
+    if (incident.unmapped_mitre_techniques?.length) {
+      $("detail-content").append(node("p", `No mapping for: ${incident.unmapped_mitre_techniques.join(", ")}`));
+    }
+    $("detail-content").append(node("h3", "Evidence timeline"));
     const events = await api(`/api/incidents/${encodeURIComponent(id)}/events`, options);
     if (request !== state.detailRequest || !state.active) return;
     for (const event of events) {

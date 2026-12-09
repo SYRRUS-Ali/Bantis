@@ -88,7 +88,9 @@ The JSON includes a primary MITRE reference for every row. These are selected
 relationships, not an exhaustive or exclusive set of possible mitigations.
 The mapping makes no statement about implemented controls, effectiveness,
 incident detection or compliance, and does not alter `/coverage` or runtime
-rule selection.
+rule selection. The [dashboard incident view](../dashboard/README.md#incidents-and-ai-analysis)
+uses this lookup to display related outcomes automatically from each incident's
+MITRE IDs, including explicit unknown-technique and contextual states.
 
 This small reference complements the [M8 profile scope](m8-scope.md) without
 adding these outcomes to its fixed eight-row assessment. Mapping a threat to

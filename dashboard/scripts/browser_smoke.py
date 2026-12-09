@@ -249,7 +249,10 @@ def check_incidents(page, screenshots):
     page.locator("#severity").select_option("high")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#incident-rows tr")).to_have_count(1)
+    expect(page.locator("#incident-rows")).to_contain_text("NIST CSF: ID.RA-09")
     page.locator("#incident-rows .incident-link").click()
+    expect(page.locator("#detail-content")).to_contain_text("Related NIST CSF 2.0 outcomes")
+    expect(page.locator("#detail-content")).to_contain_text("T1195.001 → ID.RA-09")
     expect(page.locator("#analysis-content")).to_contain_text("Analysis recorded")
     expect(page.locator("#analysis-content")).to_contain_text(
         "70% · separate from detection confidence"
@@ -297,6 +300,9 @@ def check_incidents(page, screenshots):
     assert page.locator("#incident-dialog").evaluate(
         "el => el.scrollWidth <= el.clientWidth"
     )
+    mapping_heading = page.get_by_role("heading", name="T1195.001 → ID.RA-09", exact=True)
+    mapping_heading.scroll_into_view_if_needed()
+    expect(mapping_heading).to_be_visible()
     if screenshots:
         page.screenshot(
             path=str(screenshots / "incident-analysis-mobile.png"), full_page=True
