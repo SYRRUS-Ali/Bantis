@@ -37,23 +37,30 @@ class Incident(BaseModel):
 
     @computed_field
     @property
-    def nist_csf_controls(self) -> list[dict[str, str]]:
+    def nist_csf_controls(self) -> list[dict[str, str | None]]:
         """Enrich at presentation time from the project's canonical static table."""
-        return [
-            {"mitre_technique": technique,
+        controls = []
+        for technique in dict.fromkeys(self.mitre_techniques):
+            row = _CSF_TABLE["mappings"].get(technique)
+            if not row or not row.get("csf_subcategory"):
+                controls.append({"mitre_technique": technique, "csf_subcategory": None,
+                                 "outcome_summary": "Unclassified",
+                                 "rationale": "No related CSF outcome is assigned in the static mapping.",
+                                 "limitation": "Review this technique manually before assigning an outcome.",
+                                 "scope": "unclassified"})
+                continue
+            controls.append({"mitre_technique": technique,
              "csf_subcategory": row["csf_subcategory"],
              "outcome_summary": row["outcome_summary"],
              "rationale": row["rationale"], "limitation": row["limitation"],
-             "scope": row["scope"]}
-            for technique in dict.fromkeys(self.mitre_techniques)
-            if (row := _CSF_TABLE["mappings"].get(technique)) is not None
-        ]
+             "scope": row["scope"]})
+        return controls
 
     @computed_field
     @property
     def unmapped_mitre_techniques(self) -> list[str]:
         return [technique for technique in dict.fromkeys(self.mitre_techniques)
-                if technique not in _CSF_TABLE["mappings"]]
+                if not (_CSF_TABLE["mappings"].get(technique) or {}).get("csf_subcategory")]
 
     @field_validator("created_at")
     @classmethod

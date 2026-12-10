@@ -562,14 +562,19 @@ Incident rows automatically show related NIST CSF 2.0 IDs below their MITRE
 techniques. Open an incident to see each technique-to-outcome relationship,
 summary, rationale, mapping scope and limitation. Composite incidents show all
 matched techniques; repeated technique IDs produce one relationship. Unknown
-techniques are identified explicitly, and incidents without matches show an
-empty-state message.
+techniques and entries with no assigned CSF subcategory display **Unclassified**
+while preserving the technique ID. Mixed incidents retain their known outcomes
+alongside unclassified techniques; an empty technique list shows an Unclassified
+empty state. No CSF ID is invented for a missing assignment.
 
 The authenticated dashboard list and detail APIs add `nist_csf_controls` and
 `unmapped_mitre_techniques`, computed from the incident's MITRE IDs and the
 canonical [static lookup](../docs/data/mitre-nist-csf.json). Upstream-supplied
-mapping fields are ignored. These are project-authored relationships, not
-evidence of control implementation or effectiveness. Contextual mappings remain
+mapping fields are ignored. An absent assignment produces a fallback entry with
+`csf_subcategory: null`, `scope: unclassified` and `outcome_summary: Unclassified`.
+The separate `unmapped_mitre_techniques` list is retained for consumers. These
+project-authored relationships do not establish control implementation or
+effectiveness. Contextual mappings remain
 labeled as contextual. The lookup is loaded at dashboard process startup from
 the repository; retain `docs/data/mitre-nist-csf.json` when deploying the host
 dashboard and restart after editing the table. Incident storage and M3's

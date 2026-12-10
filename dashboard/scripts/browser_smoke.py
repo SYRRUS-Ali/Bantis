@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class FixtureHandler(BaseHTTPRequestHandler):
+    incident_techniques: ClassVar[list[str]] = ["T1195.001"]
     copilot_token = "browser-fixture-copilot-token"
     available = True
     live_events: ClassVar[list] = []
@@ -88,7 +89,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
                 "pattern": "same-source-burst",
                 "window_seconds": 60,
                 "correlated_event_ids": ["e-1"],
-                "mitre_techniques": ["T1195.001"],
+                "mitre_techniques": self.incident_techniques,
                 "severity": "high" if index == 0 else "medium",
                 "confidence": 0.5,
                 "summary": '<img src=x onerror="window.untrustedExecuted=true">'
@@ -315,6 +316,30 @@ def check_incidents(page, screenshots):
     expect(page.locator("#conversation")).to_contain_text("Why review this evidence?")
     page.keyboard.press("Escape")
     assert page.evaluate("window.untrustedExecuted") is None
+
+
+def check_unclassified_mapping(page, screenshots):
+    try:
+        for techniques in [["T1195.001", "T0000", "T0000"], ["T0000"], []]:
+            FixtureHandler.incident_techniques = techniques
+            page.get_by_role("button", name="Apply filters").click()
+            expect(page.locator("#incident-rows")).to_contain_text("Unclassified")
+            if "T1195.001" in techniques:
+                expect(page.locator("#incident-rows")).to_contain_text("ID.RA-09")
+            page.locator("#incident-rows .incident-link").click()
+            if techniques:
+                heading = page.get_by_role("heading", name="T0000 → Unclassified", exact=True)
+                expect(heading).to_have_count(1)
+                heading.scroll_into_view_if_needed()
+                expect(heading).to_be_visible()
+            else:
+                expect(page.locator("#detail-content")).to_contain_text("Unclassified: no mapped CSF outcome")
+            expect(page.locator("#detail-content")).to_contain_text("Evidence timeline")
+            if screenshots and techniques == ["T0000"]:
+                page.screenshot(path=str(screenshots / "unclassified-incident-mobile.png"), full_page=True)
+            page.keyboard.press("Escape")
+    finally:
+        FixtureHandler.incident_techniques = ["T1195.001"]
 
 
 def check_live_feed(page, screenshots):
@@ -1017,6 +1042,7 @@ def create_app():
                         full_page=True,
                     )
                 check_incidents(page, args.screenshots)
+                check_unclassified_mapping(page, args.screenshots)
                 check_live_feed(page, args.screenshots)
                 check_audit_log(page, audit_path, args.screenshots)
                 page.get_by_role("button", name="Sign out").click()

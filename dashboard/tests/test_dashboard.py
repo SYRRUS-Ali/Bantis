@@ -133,11 +133,43 @@ def test_csf_mapping_handles_composites_duplicates_unknown_and_context():
         "nist_csf_controls": [{"csf_subcategory": "untrusted upstream value"}]})
     data = incident.model_dump()
     assert [control["csf_subcategory"] for control in data["nist_csf_controls"]] == [
-        "ID.RA-09", "PR.DS-01", "PR.PS-05"]
+        "ID.RA-09", "PR.DS-01", None, "PR.PS-05"]
     assert data["nist_csf_controls"][-1]["scope"] == "contextual"
     assert data["unmapped_mitre_techniques"] == ["T0000"]
+    fallback = data["nist_csf_controls"][2]
+    assert fallback["outcome_summary"] == "Unclassified"
+    assert fallback["scope"] == "unclassified"
     incident.mitre_techniques = []
     assert incident.model_dump()["nist_csf_controls"] == []
+
+
+@pytest.mark.parametrize("mapping", [None, {}, {"csf_subcategory": None}])
+def test_missing_csf_assignment_is_unclassified_in_list_and_detail(stack, monkeypatch, mapping):
+    from bantis_dashboard.detection import _CSF_TABLE
+
+    monkeypatch.setitem(_CSF_TABLE["mappings"], "T1195.001", mapping)
+    client, _, _ = stack
+    login(client)
+    for path in ["/api/incidents", "/api/incidents/incident-1"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        incident = response.json()["items"][0] if path == "/api/incidents" else response.json()
+        control, = incident["nist_csf_controls"]
+        assert control["csf_subcategory"] is None
+        assert control["outcome_summary"] == "Unclassified"
+        assert incident["unmapped_mitre_techniques"] == ["T1195.001"]
+
+
+@pytest.mark.parametrize("techniques", [["T0000", "T0000"], []])
+def test_unknown_or_empty_incident_techniques_keep_api_available(stack, monkeypatch, techniques):
+    monkeypatch.setitem(INCIDENT, "mitre_techniques", techniques)
+    client, _, _ = stack
+    login(client)
+    response = client.get("/api/incidents/incident-1")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["nist_csf_controls"]) == (1 if techniques else 0)
+    assert data["unmapped_mitre_techniques"] == (["T0000"] if techniques else [])
 
 
 def snapshot(ws):
