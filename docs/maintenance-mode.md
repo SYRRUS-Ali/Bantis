@@ -54,6 +54,10 @@ handoff; this plan does not add a new tracker or reporting service.
 
 ## Validation and honest reporting
 
+Review subjects using the [commit message guide](commit-messages.md). Check
+wording against the actual diff, keep already clear messages, and propose
+improvements without rewriting history as part of routine maintenance.
+
 For documentation, check local links, identifiers, source references and
 `git diff --check`. For behavior changes, run the affected tests; broaden only
 when the changed boundary warrants it. Separate new checks from the historical
