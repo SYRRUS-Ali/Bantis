@@ -57,7 +57,7 @@ Operational weekly review and deployed-range validation remain outside the
 available evidence; see the [rule assessments](docs/rule-quality-review.md)
 and [verified integration finding](docs/integration-findings.md).
 
-## Maintenance mode and M8
+## Maintenance mode
 
 The main workstream now moves to diploma preparation. Bantis stays in
 [maintenance mode](docs/maintenance-mode.md), with a minimum of two substantive,
@@ -65,11 +65,42 @@ reviewable commits per day planned within short maintenance sessions. Keep
 changes useful and verification honest; commit volume does not measure security
 or academic progress. Commits remain manual.
 
-[M8's mini scope](docs/m8-scope.md) prioritizes a basic NIST CSF 2.0 evidence
-profile: eight selected outcomes across the six functions, up to three follow-up
-actions, and a short diploma summary using existing lab evidence. The initial
-budget is five short daily sessions plus closeout review. M8 is planned, not
-complete; no compliance claim, platform expansion or new release is implied.
+## M8: Basic NIST CSF mapping and evidence
+
+M8 is **in progress**. The [mini scope](docs/m8-scope.md) prioritizes a small
+CSF 2.0 evidence package that supports diploma preparation within the maintenance
+budget. The following mapping and presentation capabilities are implemented:
+
+| Capability | Current behavior | Reference |
+| --- | --- | --- |
+| Manual MITRE-to-CSF lookup | Six relationships: three emitted technique IDs across four M2 scenarios, plus three contextual secondary techniques. Each has a rationale and limitation. | [Complete mapping](docs/compliance-mapping.md), [canonical JSON](docs/data/mitre-nist-csf.json) |
+| Incident display | Dashboard rows show related CSF IDs; details show each relationship. Missing assignments display **Unclassified** with no invented CSF ID. | [Incident guide](dashboard/README.md#incidents-and-ai-analysis) |
+| Mapped detection coverage | Gap Detector reports and `GET /coverage/compliance` summarize timely detection evidence over the three distinct outcomes mapped to emitted M2 techniques. Repeated runs do not inflate coverage; missing mappings make the percentage unavailable. | [Coverage API](gap-detector/README.md#compliance-coverage-endpoint) |
+| Evidence validation | Contradictory saved reports, including detection timestamps before event emission, are rejected rather than counted as coverage. | [Known issues](docs/known-issues.md#saved-gap-reports-accepted-detection-before-event-emission) |
+
+These are project-authored relationships and lab evidence summaries. A mapped
+or detected outcome does not prove implemented controls, mitigation effectiveness
+or organizational compliance. The Gap Detector metric also differs from M3's
+`GET /coverage`, which counts configured standalone detection rules.
+
+To inspect mapped coverage using an existing completed gap report, start the
+local API from the repository root with the prepared project environment:
+
+```bash
+PYTHONPATH=gap-detector range/.venv/bin/python -m gap_detector.api \
+  --queue /tmp/bantis-purple/gaps.json.review.sqlite3 \
+  --report /tmp/bantis-purple/gaps.json \
+  --port 8300
+```
+
+Then open `http://127.0.0.1:8300/coverage/compliance`. The API reads the saved
+report; regenerate it to reflect newer exercise results and inspect its
+`observed_at`. See the linked guide for report generation and error behavior.
+
+The Current/Target Profile for eight selected outcomes across the six functions,
+up to three prioritized follow-up actions, the short diploma summary and M8
+closeout remain planned. The initial budget is five short daily sessions plus
+closeout review. This section does not declare M8 complete or create a release.
 
 ## Quick start
 
