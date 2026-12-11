@@ -19,6 +19,32 @@ code fell through to the success branch every time.
 **Fix:** Replaced the string-matching logic with explicit
 `needs.<job>.result` checks per job.
 
+## Telegram delivery failed after successful pipeline jobs
+
+**Observed:** The supplied CI log reports successful build, scan, test and
+deployment jobs, followed by `curl: (35) Recv failure: Connection reset by peer`
+in the Telegram notification step. This identifies a notification transport
+failure; the log does not establish which network peer reset the connection.
+
+**Fix:** Both pipeline and rollback notification requests now allow three
+retries after the first attempt, with a two-second retry delay, a 90-second
+retry window, a 10-second connection timeout and a 20-second per-attempt
+timeout. `--retry-all-errors` includes connection/TLS failures; `--fail`
+also makes HTTP rejection visible. Exhausted delivery remains a failed step.
+Successful API response bodies are discarded instead of printing message/chat
+metadata into the workflow log. Status calculation and deployment behavior
+are unchanged.
+
+**Verification:** Local HTTP tests execute the actual two workflow curl
+commands against reset-then-success, 503-then-success and persistent-503
+fixtures. No real bot, chat, Telegram request or remote workflow run is used.
+These checks validate retry and error behavior, not the runner's TLS path.
+
+**Limit:** Telegram delivery is not exactly once. If a request was accepted
+before its response was lost, retrying can send a duplicate. Persistent
+configuration/HTTP errors are also retried within the same finite allowance.
+Inspect the notification step separately from the underlying pipeline jobs.
+
 ## Ruff false positive on FastAPI's `Depends()` pattern
 **Symptom:** Lint failed with 9 `B008` errors on every `Depends(...)`
 default argument — FastAPI's standard, documented dependency-injection

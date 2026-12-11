@@ -527,7 +527,10 @@ jobs:
           Triggered by: ${ACTOR}
           Run: ${RUN_URL}"
 
-          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+          curl -sS --fail --output /dev/null \
+            --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
+            --connect-timeout 10 --max-time 20 \
+            -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             -d chat_id="${CHAT_ID}" \
             -d parse_mode="Markdown" \
             --data-urlencode "text=$MESSAGE"
@@ -624,7 +627,10 @@ jobs:
           ${JOB_REPORT}"
           fi
 
-          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+          curl -sS --fail --output /dev/null \
+            --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
+            --connect-timeout 10 --max-time 20 \
+            -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             -d chat_id="${CHAT_ID}" \
             -d parse_mode="Markdown" \
             --data-urlencode "text=$MESSAGE"
