@@ -107,6 +107,11 @@ for `ID.RA-09` and `PR.DS-01`, plus one Unclassified entry for `T0000`.
 
 ## Boundaries and interpretation
 
+The [M7 Gap Detector coverage endpoint](../gap-detector/README.md#compliance-coverage-endpoint)
+uses these emitted-technique mappings to summarize timely detection evidence
+per distinct CSF outcome. Its explicitly scoped percentage does not establish
+control effectiveness or organizational compliance.
+
 - The four M2 scenarios are the assessment context; `noop` is excluded.
 - The detection-engine-only registry-pull rule shares `T1195.002` but is not an additional M2 scenario. Its incident can display the same ID-based relationship; the CI-specific rationale may need separate review for that event.
 - A mapped outcome describes a relevant security objective, not a claim that Bantis implements it completely or prevents the technique.

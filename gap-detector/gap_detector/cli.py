@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.error import URLError
 
 from .client import IncidentClient
+from .compliance import compliance_coverage
 from .core import compare, read_history, utc
 from .review_queue import ReviewQueue, queue_path
 from .suggester import suggest_rules
@@ -81,12 +82,16 @@ def main(argv: list[str] | None = None) -> int:
                                     "deadline": args.deadline.isoformat() if args.deadline else None}
                 stage = "suggestions"
                 report["rule_suggestions"] = suggest_rules(report)
+                stage = "compliance_coverage"
+                report["compliance_coverage"] = compliance_coverage(report)
                 stage = "review_queue"
                 report["proposal_admission"] = ReviewQueue(queue).enqueue(report["rule_suggestions"])
                 stage = "report"
                 write_report(args.output, report)
                 print(json.dumps({"status": "ok", "observed_at": report["observed_at"],
-                                  "counts": report["counts"]}), flush=True)
+                                  "counts": report["counts"],
+                                  "compliance_coverage_percentage": report["compliance_coverage"]["coverage_percentage"],
+                                  "compliance_mapping_complete": report["compliance_coverage"]["mapping_complete"]}), flush=True)
                 if args.interval == 0:
                     return 1 if report["counts"]["gap"] or report["counts"]["late_detection"] else 0
             except (OSError, ValueError, URLError, http.client.HTTPException, OverflowError, sqlite3.Error) as exc:

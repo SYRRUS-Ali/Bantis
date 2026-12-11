@@ -1,4 +1,4 @@
-"""Local HTTP access to pending rule proposals; review remains a CLI operation."""
+"""Local read-only access to proposals and mapped detection coverage."""
 
 from __future__ import annotations
 
@@ -9,16 +9,26 @@ from pathlib import Path
 from wsgiref.simple_server import make_server
 
 from .review_queue import ReviewQueue
+from .compliance import compliance_coverage
 
 
-def create_app(queue: ReviewQueue):
+def create_app(queue: ReviewQueue, report_path: Path | None = None):
     def app(environ, start_response):
         headers = []
-        if environ["PATH_INFO"] != "/rules/suggestions/pending":
+        path = environ["PATH_INFO"]
+        if path not in {"/rules/suggestions/pending", "/coverage/compliance"}:
             status, result = "404 Not Found", {"error": "Not found"}
         elif environ["REQUEST_METHOD"] != "GET":
             status, result = "405 Method Not Allowed", {"error": "Method not allowed"}
             headers.append(("Allow", "GET"))
+        elif path == "/coverage/compliance":
+            try:
+                if report_path is None:
+                    raise ValueError("report path required")
+                result = compliance_coverage(json.loads(Path(report_path).read_text()))
+                status = "200 OK"
+            except (OSError, ValueError, TypeError, AttributeError):
+                status, result = "503 Service Unavailable", {"error": "Compliance coverage unavailable"}
         else:
             try:
                 result = {"items": queue.list(status="pending_review")}
@@ -35,13 +45,14 @@ def create_app(queue: ReviewQueue):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Serve pending rule proposals on loopback.")
+    parser = argparse.ArgumentParser(description="Serve pending proposals and mapped detection coverage on loopback.")
     parser.add_argument("--queue", required=True, type=Path)
     parser.add_argument("--port", type=int, default=8200)
+    parser.add_argument("--report", type=Path, help="Saved gap report for /coverage/compliance")
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
-    with make_server("127.0.0.1", args.port, create_app(ReviewQueue(args.queue))) as server:
+    with make_server("127.0.0.1", args.port, create_app(ReviewQueue(args.queue), args.report)) as server:
         try:
             server.serve_forever()
         except KeyboardInterrupt:

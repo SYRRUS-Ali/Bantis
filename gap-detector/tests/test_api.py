@@ -48,7 +48,9 @@ def test_pending_endpoint_reflects_persistent_review_decisions(tmp_path):
 def test_pending_endpoint_over_http(tmp_path):
     queue = ReviewQueue(tmp_path / "queue.db")
     queue.enqueue(suggest_rules(report_for(tmp_path, event())))
-    with make_server("127.0.0.1", 0, create_app(queue)) as server:
+    report_path = tmp_path / "gaps.json"
+    report_path.write_text(json.dumps(report_for(tmp_path, event())))
+    with make_server("127.0.0.1", 0, create_app(queue, report_path)) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -57,6 +59,9 @@ def test_pending_endpoint_over_http(tmp_path):
                 assert response.status == 200
                 assert response.headers["Cache-Control"] == "no-store"
                 assert json.load(response) == {"items": queue.list()}
+            with urlopen(f"http://127.0.0.1:{server.server_port}/coverage/compliance", timeout=2) as response:
+                assert response.status == 200
+                assert json.load(response)["coverage_percentage"] == 0
         finally:
             server.shutdown()
             thread.join(timeout=2)

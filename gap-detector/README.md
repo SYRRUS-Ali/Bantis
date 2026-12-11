@@ -369,6 +369,73 @@ Queue failures return HTTP 503 with a generic JSON error. Unknown routes return
 `127.0.0.1`, has no authentication, and is intended for local inspection.
 Use the existing CLI for review decisions; this endpoint never activates rules.
 
+### Compliance coverage endpoint
+
+`GET /coverage/compliance` exposes **mapped detection coverage** from a saved
+M7 gap report. Every newly generated service report includes the same metric
+under `compliance_coverage`; CLI status output includes its percentage and
+whether the mapping is complete. Existing gap exit codes are unchanged.
+
+The calculation is:
+
+```text
+100 × distinct mapped CSF outcomes with at least one timely detected M2 run
+    / all distinct CSF outcomes assigned to M2's emitted techniques
+```
+
+The current denominator is three outcomes: `ID.RA-09`, `PR.DS-01`, and
+`PR.PS-01`. It comes from the canonical
+[manual mapping](../docs/compliance-mapping.md), restricted to the three
+emitted techniques. Contextual secondary techniques do not count. Dependency
+and typosquatting share one outcome and cannot inflate the numerator by
+running repeatedly. Valid `success` and defended `failure` runs can contribute,
+but only when their state is `detected`; late, pending, invalid and gap states
+do not contribute. Approval of a rule alone does not count.
+
+For example, a timely dependency/secret composite covers two of three mapped
+outcomes (66.67%). A timely compromised-CI run adds the third outcome (100%).
+Per-outcome run-state counts retain
+gaps even when another run covers the same outcome. One detected run is not
+proof that every scenario assigned to that outcome is covered. `observed`
+indicates whether the report includes any run for the outcome; unobserved
+outcomes stay in the denominator and are not fabricated as gap records.
+
+This percentage is neither organizational compliance nor proof of implemented
+controls, mitigation effectiveness or all-CSF coverage. It differs from M3's
+configured standalone-rule `/coverage` endpoint and from scenario detection
+rates. `covered_controls`/`total_controls` describe only these mapped outcomes.
+
+Use an existing completed report or run the comparison against your Detection
+Engine first. From the repository root:
+
+```bash
+cd gap-detector
+../range/.venv/bin/python -m gap_detector --history /tmp/bantis-purple/attack.log --output /tmp/bantis-purple/gaps.json
+../range/.venv/bin/python -m gap_detector.api --queue /tmp/bantis-purple/gaps.json.review.sqlite3 --report /tmp/bantis-purple/gaps.json --port 8300
+```
+
+In another terminal:
+
+```bash
+curl --fail http://127.0.0.1:8300/coverage/compliance
+```
+
+The comparison may exit 1 for genuine gaps; the API can still inspect its
+completed report. The API reads the file and mapping afresh, validates the
+report contract, returns `observed_at`, basis, counts, per-outcome evidence
+IDs and `Cache-Control: no-store`. It can read older version 1 reports without
+an embedded coverage metric. It does not run comparison or refresh evidence
+on its own: inspect `observed_at` and regenerate/poll the report as needed.
+
+Missing/unconfigured or malformed reports return generic HTTP 503 rather than
+a false zero. An absent or unassigned required technique mapping returns
+`mapping_complete: false`, its IDs in `unmapped_mitre_techniques`, and
+`coverage_percentage: null`; known-outcome details remain available. An invalid
+or unreadable mapping file makes the request unavailable. Keep the canonical
+JSON with the deployed repository. The optional `--report` leaves the existing
+pending endpoint usable without coverage configuration; non-GET requests
+return 405. No queue decisions, incidents or report files are changed by reads.
+
 ## Validation
 
 ### Deliberate M3 rule removal

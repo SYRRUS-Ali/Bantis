@@ -71,6 +71,11 @@ def _gap_groups(report: dict) -> dict[str, list[dict]]:
     return {scenario: runs for scenario, runs in groups.items() if scenario not in covered}
 
 
+def validate_report(report: dict) -> None:
+    """Validate the shared completed gap-report contract without generating drafts."""
+    _gap_groups(report)
+
+
 def matches_draft(draft: dict, event: dict) -> bool:
     """Preview the fixed selector format; never execute rule text or persist incidents."""
     if not isinstance(event, dict) or not nonempty(event.get("event_id")):
