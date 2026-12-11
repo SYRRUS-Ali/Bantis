@@ -4,6 +4,23 @@ This documents real problems hit while getting the range and its CI/CD
 pipeline running for the first time — not hypothetical ones. Each entry:
 what broke, why, and how it was fixed.
 
+## Saved gap reports accepted detection before event emission
+
+**Reproduction:** A locally constructed completed report marked a scenario as
+detected but placed `first_detected_at` before that run's producer timestamp.
+The shared validator accepted it, allowing the compliance coverage endpoint
+to count contradictory evidence and the suggester to suppress a same-scenario
+draft. The new coverage regression test failed before the fix. This was a
+local validation reproduction, not an observed production incident.
+
+**Fix:** Detection evidence must fall between event emission and observation,
+inclusive. The existing deadline check still distinguishes timely and late
+detection. Contradictory saved reports now fail validation; the coverage API
+returns its generic HTTP 503 instead of a misleading percentage. Tests also
+preserve valid detection exactly at emission or exactly at the deadline.
+This follows the loop's synchronized-clock assumption; investigate clock
+skew or corrupted evidence rather than silently treating it as coverage.
+
 ## Missing `/version` endpoint
 **Symptom:** CI's staging smoke test expected a `/version` endpoint that
 didn't exist in the copied `compose-multiservice-app` code.

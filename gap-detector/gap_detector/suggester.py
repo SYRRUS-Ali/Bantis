@@ -52,7 +52,7 @@ def _gap_groups(report: dict) -> dict[str, list[dict]]:
             first_detected = utc(run.get("first_detected_at"))
             if (not isinstance(incident_ids, list) or not incident_ids
                     or not all(nonempty(value) for value in incident_ids)
-                    or first_detected > observed
+                    or first_detected < emitted or first_detected > observed
                     or (first_detected <= deadline) != (state == "detected")):
                 raise ValueError("detection evidence is incomplete or contradicts its state")
             covered.add(scenario)

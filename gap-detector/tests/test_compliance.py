@@ -76,6 +76,27 @@ def test_api_reads_current_report_and_retains_pending_endpoint(tmp_path):
     assert request(app, "/coverage/compliance", "POST")["status"] == "405 Method Not Allowed"
 
 
+def test_detection_before_event_emission_cannot_establish_coverage(tmp_path):
+    saved = report(tmp_path, ["typosquatting"])
+    run = next(item for item in saved["runs"] if item["scenario"] == "typosquatting")
+    run["first_detected_at"] = (NOW - timedelta(seconds=500)).isoformat()
+    with pytest.raises(ValueError, match="detection evidence"):
+        compliance.compliance_coverage(saved)
+    path = tmp_path / "gaps.json"
+    path.write_text(json.dumps(saved))
+    response = request(create_app(ReviewQueue(tmp_path / "queue.db"), path), "/coverage/compliance")
+    assert response["status"] == "503 Service Unavailable"
+    assert response["body"] == {"error": "Compliance coverage unavailable"}
+
+
+@pytest.mark.parametrize("age", [400, 70])
+def test_detection_at_emission_or_deadline_remains_valid(tmp_path, age):
+    saved = report(tmp_path, ["typosquatting"])
+    run = next(item for item in saved["runs"] if item["scenario"] == "typosquatting")
+    run["first_detected_at"] = (NOW - timedelta(seconds=age)).isoformat()
+    assert compliance.compliance_coverage(saved)["coverage_percentage"] == 33.33
+
+
 @pytest.mark.parametrize("content", ["private malformed json", "[]", '{"complete":false}'])
 def test_invalid_report_returns_unavailable_without_leaking(tmp_path, content):
     path = tmp_path / "gaps.json"

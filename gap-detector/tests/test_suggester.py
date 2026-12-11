@@ -103,6 +103,7 @@ def test_partial_scenario_coverage_keeps_run_gaps_without_redundant_drafts(tmp_p
 @pytest.mark.parametrize("change", [
     {"incident_ids": []}, {"incident_ids": [""]}, {"first_detected_at": None},
     {"first_detected_at": (NOW + timedelta(seconds=1)).isoformat()},
+    {"first_detected_at": (NOW - timedelta(seconds=500)).isoformat()},
     {"first_detected_at": NOW.isoformat()},
 ])
 def test_unproven_detection_cannot_suppress_a_rule(tmp_path, change):
