@@ -60,6 +60,9 @@ pulled during a build.
 
 ## Static MITRE to NIST CSF mapping
 
+The [complete compliance mapping reference](compliance-mapping.md) documents
+all six relationships, their rationales and limits, and incident fallback behavior.
+
 The canonical, machine-readable mapping is
 [`data/mitre-nist-csf.json`](data/mitre-nist-csf.json). It is a manually authored
 project lookup, with one selected CSF 2.0 subcategory, rationale, scope and

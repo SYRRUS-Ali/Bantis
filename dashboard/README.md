@@ -558,6 +558,9 @@ requests. Filters and pagination survive opening and closing incident detail.
 
 ## Incidents and AI analysis
 
+See the [complete mapping reference](../docs/compliance-mapping.md) for every
+MITRE-to-CSF relationship, its rationale and its interpretation limits.
+
 Incident rows automatically show related NIST CSF 2.0 IDs below their MITRE
 techniques. Open an incident to see each technique-to-outcome relationship,
 summary, rationale, mapping scope and limitation. Composite incidents show all
