@@ -50,6 +50,28 @@ existing guide. Never confuse these services' authentication or freshness.
 | 4. Response review: what decision/effect is evidenced? | `GET /api/incidents/{incident_id}/proposals`; `GET /api/audit-log?incident_id={incident_id}` | Host-local controller bridge and audit reader: proposal `items` with action identity and current proposal hash; audit `items[].action_id`, `incident_id`, `event`, `status`, `attempt_id`, `at`, plus page `through_sequence`, `integrity`, `observed_at` | Separate pending proposal, recorded decision, execution attempt and verified outcome. An empty pending list is not proof of execution or success. The GET does not create proposals; any controller sync remains the existing separate operator workflow. |
 | 5. Compliance context: which relationships and report evidence apply? | `GET /api/incidents/{incident_id}` plus separate Gap Detector `GET /coverage/compliance`; optional `GET /rules/suggestions/pending` | Incident `nist_csf_controls`, `unmapped_mitre_techniques`, `iso27001_controls`; report `basis`, `observed_at`, `mapping_complete`, `covered_controls`, `total_controls`, `coverage_percentage`, `controls[].detected_event_ids`, state counts; pending rule drafts are separate records | Show per-incident mappings separately from report-wide mapped detection coverage. Retain Unclassified/null states and collapsed optional ISO references. No organizational compliance or certification claim. Rule suggestions are not controller action proposals. |
 
+## Data ownership and service boundaries
+
+The dashboard is the browser-facing entry point. Its routes project existing
+service data; they do not make every stage part of one live transaction.
+
+| Stage | Data path and owner | Freshness and dependency |
+| --- | --- | --- |
+| 1. Live events | M3 event API → dashboard live-feed poller → snapshot/WebSocket → browser | Bounded polling window. Use snapshot observation and last-success times; a WebSocket connection alone does not prove M3 is available. |
+| 2. Incidents | M3 incident and evidence APIs → dashboard Detection client → browser | Persisted detection records fetched on demand. CSF/ISO fields are added by the dashboard from the local mapping table, not returned by M3 as compliance verdicts. |
+| 3. Analysis | Copilot recorded decisions/follow-ups → Copilot incident APIs → dashboard Copilot client → browser | Recorded analysis may predate the current incident view. Keep its record timestamp; reading analysis does not regenerate it. This service is optional. |
+| 4. Response review | Controller `reviews.sqlite3` → host-local review bridge → dashboard proposals route; configured SQLite audit journal → read-only dashboard AuditReader → audit route | Two separate reads, not an atomic response snapshot. Refresh both after a decision and retain action/attempt identifiers. The controller bridge is a subprocess boundary, not an additional HTTP API. |
+| 5. Compliance context | Local `docs/data/mitre-nist-csf.json` → incident projection; saved Gap Detector report + mapping table → separate coverage API | Static relationships and report-wide observations have different scopes. The coverage API recomputes from the saved report; it does not query fresh M3 evidence. A dashboard adapter remains future work. |
+
+Stage 5's optional rule queue has a separate owner: the Gap Detector
+`ReviewQueue` SQLite store supplies `/rules/suggestions/pending`. Its records
+must not be mixed with the controller's response proposals in stage 4.
+
+Before implementing the walkthrough, check each configured dependency
+independently: M3, optional Copilot, controller review store, audit journal and
+optional Gap Detector report service. Report which source is unavailable;
+availability of one source must not be used as a health check for the others.
+
 ## Source implementation references
 
 | Boundary | Existing implementation |
