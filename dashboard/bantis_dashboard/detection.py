@@ -62,6 +62,28 @@ class Incident(BaseModel):
         return [technique for technique in dict.fromkeys(self.mitre_techniques)
                 if not (_CSF_TABLE["mappings"].get(technique) or {}).get("csf_subcategory")]
 
+    @computed_field
+    @property
+    def iso27001_controls(self) -> list[dict[str, str]]:
+        """Optional high-level references layered on the incident's CSF outcomes."""
+        overlay = _CSF_TABLE.get("iso27001_overlay")
+        if not isinstance(overlay, dict) or overlay.get("framework") != "ISO/IEC 27001:2022":
+            return []
+        mappings = overlay.get("mappings")
+        if not isinstance(mappings, dict):
+            return []
+        controls = []
+        for csf in dict.fromkeys(item["csf_subcategory"] for item in self.nist_csf_controls):
+            row = mappings.get(csf)
+            if not isinstance(row, dict) or not all(
+                isinstance(row.get(key), str) and row[key].strip()
+                for key in ("annex_a_control", "title", "rationale")
+            ):
+                continue
+            controls.append({"csf_subcategory": csf, "annex_a_control": row["annex_a_control"],
+                             "title": row["title"], "rationale": row["rationale"]})
+        return controls
+
     @field_validator("created_at")
     @classmethod
     def utc_time(cls, value):

@@ -558,6 +558,12 @@ requests. Filters and pagination survive opening and closing incident detail.
 
 ## Incidents and AI analysis
 
+Available CSF relationships can include a collapsed **Optional ISO/IEC
+27001:2022 references** section. It shows a small set of project-authored
+Annex A references derived from CSF outcomes, with no conformity score.
+See the [optional overlay guide](../docs/iso27001-overlay.md) for scope,
+metadata, and how to omit the layer while keeping NIST behavior.
+
 See the [complete mapping reference](../docs/compliance-mapping.md) for every
 MITRE-to-CSF relationship, its rationale and its interpretation limits.
 

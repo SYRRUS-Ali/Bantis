@@ -56,3 +56,18 @@ def test_reference_contract_and_documented_table_agree():
     # Every technique mentioned in the M2 guide, including secondary context,
     # must have a reviewed lookup entry.
     assert set(re.findall(r"\bT\d{4}(?:\.\d{3})?\b", document)) == set(DATA["mappings"])
+
+
+def test_optional_iso_overlay_references_existing_csf_outcomes():
+    overlay = DATA["iso27001_overlay"]
+    assert overlay["framework"] == "ISO/IEC 27001:2022"
+    assert overlay["mapping_kind"] == "project-authored-high-level"
+    csf_ids = {row["csf_subcategory"] for row in DATA["mappings"].values()}
+    assert set(overlay["mappings"]) <= csf_ids
+    document = (ROOT / "docs/iso27001-overlay.md").read_text()
+    rows = re.findall(r"^\| `([^`]+)` \| `(A\.[58]\.\d+)` \|", document, re.M)
+    assert dict(rows) == {csf: row["annex_a_control"] for csf, row in overlay["mappings"].items()}
+    assert len(rows) == len(overlay["mappings"])
+    for row in overlay["mappings"].values():
+        assert re.fullmatch(r"A\.[58]\.\d+", row["annex_a_control"])
+        assert row["title"].strip() and row["rationale"].strip()

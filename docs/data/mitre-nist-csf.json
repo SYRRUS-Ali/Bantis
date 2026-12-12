@@ -58,5 +58,28 @@
       "limitation": "M2 does not emit this secondary technique or test obfuscation analysis; monitoring alone does not guarantee concealed payload detection.",
       "mitre_reference": "https://attack.mitre.org/techniques/T1027/"
     }
+  },
+  "iso27001_overlay": {
+    "framework": "ISO/IEC 27001:2022",
+    "mapping_kind": "project-authored-high-level",
+    "reference": "https://www.iso.org/standard/27001",
+    "supporting_reference": "https://committee.iso.org/files/live/sites/jtc1sc27/files/resources/Journal%202025.pdf",
+    "mappings": {
+      "ID.RA-09": {
+        "annex_a_control": "A.5.21",
+        "title": "ICT supply-chain security",
+        "rationale": "Package identity and integrity checks are a narrow technical input to managing ICT supply-chain risk; they do not establish supplier governance."
+      },
+      "PR.PS-01": {
+        "annex_a_control": "A.8.9",
+        "title": "Configuration management",
+        "rationale": "Reviewed workflow baselines relate to secure configuration management; a lab workflow check is only a small part of that practice."
+      },
+      "PR.DS-01": {
+        "annex_a_control": "A.8.12",
+        "title": "Data leakage prevention",
+        "rationale": "Reducing exposure of credentials stored in files relates to leakage prevention; a synthetic secret scan does not demonstrate a complete leakage-prevention program."
+      }
+    }
   }
 }

@@ -84,6 +84,10 @@ Both scopes describe the mapping's provenance, not a control achievement.
 
 ## Incident display and Unclassified fallback
 
+An [optional ISO/IEC 27001 layer](iso27001-overlay.md) adds three high-level
+references above the CSF outcomes. Its metadata is separate from the NIST
+relationships and does not affect coverage calculations or imply certification.
+
 The dashboard enriches each incident from its actual `mitre_techniques` list.
 List rows show related CSF IDs; incident details show the outcome summary,
 rationale, scope and limitation. Composite incidents can show several

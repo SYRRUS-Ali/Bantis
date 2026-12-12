@@ -77,6 +77,7 @@ budget. The following mapping and presentation capabilities are implemented:
 | Incident display | Dashboard rows show related CSF IDs; details show each relationship. Missing assignments display **Unclassified** with no invented CSF ID. | [Incident guide](dashboard/README.md#incidents-and-ai-analysis) |
 | Mapped detection coverage | Gap Detector reports and `GET /coverage/compliance` summarize timely detection evidence over the three distinct outcomes mapped to emitted M2 techniques. Repeated runs do not inflate coverage; missing mappings make the percentage unavailable. | [Coverage API](gap-detector/README.md#compliance-coverage-endpoint) |
 | Evidence validation | Contradictory saved reports, including detection timestamps before event emission, are rejected rather than counted as coverage. | [Known issues](docs/known-issues.md#saved-gap-reports-accepted-detection-before-event-emission) |
+| Optional ISO reference layer | Three CSF outcomes link to high-level ISO/IEC 27001:2022 Annex A topics in a collapsed incident-detail section. No ISO score or conformity claim is made. | [Overlay guide](docs/iso27001-overlay.md) |
 
 These are project-authored relationships and lab evidence summaries. A mapped
 or detected outcome does not prove implemented controls, mitigation effectiveness

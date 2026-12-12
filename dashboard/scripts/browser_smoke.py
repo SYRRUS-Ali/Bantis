@@ -254,6 +254,13 @@ def check_incidents(page, screenshots):
     page.locator("#incident-rows .incident-link").click()
     expect(page.locator("#detail-content")).to_contain_text("Related NIST CSF 2.0 outcomes")
     expect(page.locator("#detail-content")).to_contain_text("T1195.001 → ID.RA-09")
+    iso = page.locator("#detail-content details")
+    expect(iso).to_have_count(1)
+    assert iso.evaluate("el => !el.open")
+    iso.locator("summary").click()
+    expect(iso).to_contain_text("ID.RA-09 → A.5.21")
+    expect(iso.get_by_role("heading")).to_be_visible()
+    iso.locator("summary").click()
     expect(page.locator("#analysis-content")).to_contain_text("Analysis recorded")
     expect(page.locator("#analysis-content")).to_contain_text(
         "70% · separate from detection confidence"
@@ -332,6 +339,8 @@ def check_unclassified_mapping(page, screenshots):
                 expect(heading).to_have_count(1)
                 heading.scroll_into_view_if_needed()
                 expect(heading).to_be_visible()
+                if techniques == ["T0000"]:
+                    expect(page.locator("#detail-content details")).to_have_count(0)
             else:
                 expect(page.locator("#detail-content")).to_contain_text("Unclassified: no mapped CSF outcome")
             expect(page.locator("#detail-content")).to_contain_text("Evidence timeline")

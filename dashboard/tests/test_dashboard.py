@@ -143,6 +143,34 @@ def test_csf_mapping_handles_composites_duplicates_unknown_and_context():
     assert incident.model_dump()["nist_csf_controls"] == []
 
 
+def test_iso_overlay_derives_only_from_mapped_csf_outcomes():
+    from bantis_dashboard.detection import Incident
+
+    incident = Incident.model_validate({**INCIDENT, "mitre_techniques": [
+        "T1195.001", "T1552.001", "T1195.001", "T1195.002", "T0000", "T1059"]})
+    assert [(item["csf_subcategory"], item["annex_a_control"]) for item in incident.iso27001_controls] == [
+        ("ID.RA-09", "A.5.21"), ("PR.DS-01", "A.8.12"), ("PR.PS-01", "A.8.9")]
+    incident.mitre_techniques = ["T0000"]
+    assert incident.iso27001_controls == []
+
+
+@pytest.mark.parametrize("overlay", [None, {}, {"framework": "unsupported"},
+                                    {"framework": "ISO/IEC 27001:2022", "mappings": []},
+                                    {"framework": "ISO/IEC 27001:2022", "mappings": {"ID.RA-09": {}}}])
+def test_iso_overlay_is_optional_and_does_not_break_nist(stack, monkeypatch, overlay):
+    from bantis_dashboard.detection import _CSF_TABLE
+
+    monkeypatch.setitem(_CSF_TABLE, "iso27001_overlay", overlay)
+    client, _, _ = stack
+    login(client)
+    for path in ["/api/incidents", "/api/incidents/incident-1"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        data = response.json()["items"][0] if path == "/api/incidents" else response.json()
+        assert data["iso27001_controls"] == []
+        assert data["nist_csf_controls"][0]["csf_subcategory"] == "ID.RA-09"
+
+
 @pytest.mark.parametrize("mapping", [None, {}, {"csf_subcategory": None}])
 def test_missing_csf_assignment_is_unclassified_in_list_and_detail(stack, monkeypatch, mapping):
     from bantis_dashboard.detection import _CSF_TABLE

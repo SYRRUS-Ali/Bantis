@@ -262,6 +262,16 @@ async function showIncident(id) {
     if (incident.unmapped_mitre_techniques?.length) {
       $("detail-content").append(node("p", `Unclassified techniques: ${incident.unmapped_mitre_techniques.join(", ")}`));
     }
+    if (incident.iso27001_controls?.length) {
+      const overlay = node("details", undefined, "evidence-entry");
+      overlay.append(node("summary", "Optional ISO/IEC 27001:2022 references"),
+        node("p", "High-level project relationships, not an assessment of ISO conformity or certification."));
+      for (const control of incident.iso27001_controls) {
+        overlay.append(node("h4", `${control.csf_subcategory} → ${control.annex_a_control}: ${control.title}`),
+          node("p", control.rationale));
+      }
+      $("detail-content").append(overlay);
+    }
     $("detail-content").append(node("h3", "Evidence timeline"));
     const events = await api(`/api/incidents/${encodeURIComponent(id)}/events`, options);
     if (request !== state.detailRequest || !state.active) return;
