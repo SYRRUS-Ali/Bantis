@@ -2,7 +2,8 @@
 
 ## Status and demo reference
 
-Design only; no new page, endpoint or behavior is implemented by this document.
+The read-only aggregation API is implemented; the five-stage page remains a
+design proposal. See the [aggregation API contract](m9-aggregation-api.md).
 The referenced demo and its exact five labels/order are not available in the
 repository. The sequence below is a **provisional interpretation** of the
 existing product flow, not a claim to reproduce the demo exactly. Replace its
@@ -61,7 +62,7 @@ service data; they do not make every stage part of one live transaction.
 | 2. Incidents | M3 incident and evidence APIs → dashboard Detection client → browser | Persisted detection records fetched on demand. CSF/ISO fields are added by the dashboard from the local mapping table, not returned by M3 as compliance verdicts. |
 | 3. Analysis | Copilot recorded decisions/follow-ups → Copilot incident APIs → dashboard Copilot client → browser | Recorded analysis may predate the current incident view. Keep its record timestamp; reading analysis does not regenerate it. This service is optional. |
 | 4. Response review | Controller `reviews.sqlite3` → host-local review bridge → dashboard proposals route; configured SQLite audit journal → read-only dashboard AuditReader → audit route | Two separate reads, not an atomic response snapshot. Refresh both after a decision and retain action/attempt identifiers. The controller bridge is a subprocess boundary, not an additional HTTP API. |
-| 5. Compliance context | Local `docs/data/mitre-nist-csf.json` → incident projection; saved Gap Detector report + mapping table → separate coverage API | Static relationships and report-wide observations have different scopes. The coverage API recomputes from the saved report; it does not query fresh M3 evidence. A dashboard adapter remains future work. |
+| 5. Compliance context | Local `docs/data/mitre-nist-csf.json` → incident projection; saved Gap Detector report + mapping table → separate coverage API → dashboard aggregation | Static relationships and report-wide observations have different scopes. The coverage API recomputes from the saved report; it does not query fresh M3 evidence. The adapter is optional and configured server-side. |
 
 Stage 5's optional rule queue has a separate owner: the Gap Detector
 `ReviewQueue` SQLite store supplies `/rules/suggestions/pending`. Its records
@@ -83,6 +84,7 @@ availability of one source must not be used as a health check for the others.
 | Proposal reads and explicit review bridge | [Dashboard response client](../dashboard/bantis_dashboard/response.py), [controller bridge](../response-controller/dashboard_review.py) |
 | Audit filters and stable sequence boundary | [Audit reader/models](../dashboard/bantis_dashboard/audit.py) |
 | Saved-report coverage and pending-rule routes | [Gap Detector API](../gap-detector/gap_detector/api.py), [coverage calculation](../gap-detector/gap_detector/compliance.py) |
+| Five-stage read aggregation and optional coverage adapter | [Walkthrough aggregation](../dashboard/bantis_dashboard/walkthrough.py), [coverage client](../dashboard/bantis_dashboard/coverage.py) |
 
 `GET /api/status` and `WS /ws` provide existing Detection Engine availability
 and incident-total snapshots. They are supporting health data, not an aggregate
@@ -137,13 +139,14 @@ review CLI, not the response-review API.
 
 1. **Demo labels/order are unconfirmed.** Keep the proposed five names provisional;
    reconcile them with the actual reference before freezing navigation.
-2. **No five-stage aggregate endpoint/page exists.** Compose the existing contracts
-   in a presentation layer; avoid adding a second backend source of truth.
-3. **The dashboard does not proxy Gap Detector coverage.** Stage 5 can render
-   incident mappings now, but integrated report coverage needs a narrowly scoped
-   server-side read adapter/configuration in future implementation. No route name
-   for that adapter is claimed to exist. Do not expose the unauthenticated local
-   Gap Detector service or fetch it directly from an untrusted browser origin.
+2. **The five-stage page remains unimplemented.** Its read aggregation is available
+   at `GET /api/incidents/{incident_id}/walkthrough`; compose this contract in the
+   presentation layer without adding a second backend source of truth.
+3. **Report coverage requires optional configuration.** The aggregation uses
+   `GAP_DETECTOR_API_URL` for its bounded server-side read adapter. Without it,
+   incident mappings remain available and report coverage is `unconfigured`.
+   Keep the unauthenticated Gap Detector service local; the browser uses the
+   authenticated dashboard endpoint.
 4. **No scenario-run API or durable stage lifecycle exists.** The walkthrough is
    evidence navigation, not an attack launcher or an inferred progress meter.
 5. **Optional backends may be absent.** Analysis, response, audit and report coverage
@@ -171,7 +174,7 @@ Keep M9 small under the [maintenance policy](maintenance-mode.md):
 | --- | --- | --- |
 | Reference reconciliation | Record the demo's actual five labels/order and resolve differences from this provisional sequence. | Operator-provided reference is linked; no fabricated review decision. |
 | Read-only shell | Reuse the existing dashboard clients to present stages, selection and independent states. | Mapping/source table matches routes; no mutation requests on load/reconnect. |
-| Coverage adapter | Add only the authenticated server-side read integration needed for the separate report service, if the agreed fifth stage needs it. | Session enforcement, bounded/time-limited reads, stale/null handling and preserved report scope. |
+| Read aggregation and coverage adapter (implemented) | Authenticated five-stage read endpoint with optional server-side report integration. | Session enforcement, bounded reads, independent source failures, null handling and preserved report scope; see the API contract and tests. |
 | Interaction reuse and final checks | Reuse follow-up/review controls only when explicitly chosen; retain audit context. | API contract tests and desktop/mobile browser checks against disposable services. |
 
 Acceptance cases must include a known incident with evidence, duplicate and
@@ -182,6 +185,6 @@ successful explicit review separately from read-only navigation; never infer
 execution from approval alone.
 
 Documentation checks can verify this design's route strings and links. They
-do not prove the future shell or adapter is implemented. Existing feature tests
+do not prove the future shell is implemented. Existing feature tests
 remain in the [dashboard guide](../dashboard/README.md#verify) and
 [M8 validation record](m8-validation.md).

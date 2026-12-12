@@ -32,6 +32,7 @@ class Settings:
     session_seconds: int = 28800
     copilot_url: str = "http://127.0.0.1:8100"
     copilot_token: str = field(default="", repr=False)
+    gap_detector_url: str = ""
     audit_path: Path | None = None
     response_enabled: bool = False
     state_dir: Path | None = None
@@ -52,6 +53,8 @@ class Settings:
         object.__setattr__(self, "origin", validate_url(self.origin, origin=True))
         object.__setattr__(self, "detection_url", validate_url(self.detection_url))
         object.__setattr__(self, "copilot_url", validate_url(self.copilot_url))
+        if self.gap_detector_url:
+            object.__setattr__(self, "gap_detector_url", validate_url(self.gap_detector_url))
         if self.copilot_token and (
             len(self.copilot_token) < 16
             or not self.copilot_token.isascii()
@@ -78,6 +81,7 @@ class Settings:
             else None,
             copilot_url=os.environ.get("COPILOT_API_URL", "http://127.0.0.1:8100"),
             copilot_token=os.environ.get("COPILOT_API_TOKEN", ""),
+            gap_detector_url=os.environ.get("GAP_DETECTOR_API_URL", ""),
             response_enabled=os.environ.get("DASHBOARD_RESPONSE_ENABLED", "false").lower() == "true",
             state_dir=Path(os.environ["DASHBOARD_STATE_DIR"])
             if os.environ.get("DASHBOARD_STATE_DIR") else None,

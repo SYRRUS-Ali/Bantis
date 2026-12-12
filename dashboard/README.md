@@ -58,6 +58,7 @@ reports the source as unavailable. No demo incidents are generated.
 | `DASHBOARD_ORIGIN` | `http://127.0.0.1:8200` | Exact browser origin, without a path, query, or credentials. Used for host and browser origin checks. |
 | `DETECTION_ENGINE_URL` | `http://127.0.0.1:8000` | Server-side upstream address; never supplied by browser requests. |
 | `COPILOT_API_URL` | `http://127.0.0.1:8100` | Server-side Copilot API address. |
+| `GAP_DETECTOR_API_URL` | Unconfigured | Optional server-side Gap Detector API base URL, for example `http://127.0.0.1:8300`. Enables saved-report coverage in the incident walkthrough aggregation; never supplied by the browser. |
 | `COPILOT_API_TOKEN` | Optional | Copilot service bearer token (at least 16 ASCII characters, no whitespace); kept server-side. Without it, the panel reports unconfigured in manual mode. Managed orchestration supplies an encrypted service token automatically. |
 | `DASHBOARD_AUDIT_PATH` | Optional | Server-configured path to the controller `reviews.sqlite3`; absent means unconfigured. The dashboard only reads it. |
 | `DASHBOARD_RESPONSE_ENABLED` | `false` | Enable host-local controller review using the dashboard process's controller environment and OS identity. |

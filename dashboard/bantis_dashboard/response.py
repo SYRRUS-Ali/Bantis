@@ -26,7 +26,7 @@ class ResponseController:
     def __init__(self, enabled: bool):
         self.enabled = enabled
 
-    def request(self, incident_id: str, decision: Decision | None = None):
+    def request(self, incident_id: str, decision: Decision | None = None, *, timeout=120):
         if not self.enabled:
             raise UpstreamError(503, "Response review is not configured on this dashboard")
         payload = {"operation": "pending", "incident_id": incident_id}
@@ -41,7 +41,7 @@ class ResponseController:
         try:
             result = subprocess.run(
                 [sys.executable, str(BRIDGE)], input=encoded, text=True,
-                capture_output=True, timeout=120, check=False,
+                capture_output=True, timeout=timeout, check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UpstreamError(503, "Controller unavailable. Refresh proposals and audit log before retrying; delivery is uncertain") from exc

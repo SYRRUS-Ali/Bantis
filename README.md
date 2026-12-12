@@ -115,10 +115,10 @@ checks, reproduced fixes and evidence limits for the implemented features.
 The [M9 design](docs/m9-design.md) maps a provisional five-stage presentation to
 existing live-event, incident, analysis, response-review and compliance APIs.
 It traces each stage to its owning service or local store and specifies
-identifiers, freshness, independent failure states and the missing
-dashboard-to-Gap-Detector read integration. The demo's exact five labels/order
-remain unconfirmed; this is a design proposal, not an implemented page or an
-approved reproduction of the demo.
+identifiers, freshness and independent failure states. The authenticated
+[aggregation API](docs/m9-aggregation-api.md) now composes these sources, including
+an optional server-side Gap Detector coverage read. The demo's exact five
+labels/order remain unconfirmed; the page remains a design proposal.
 
 ## Quick start
 

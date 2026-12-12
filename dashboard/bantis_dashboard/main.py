@@ -29,6 +29,7 @@ from .audit import AuditPage, AuditReader
 from .admin import AdminError, AdminStore, AuthLimiter, Credentials, NewAdmin
 from .config import Settings
 from .copilot import CopilotClient, Question
+from .coverage import CoverageClient
 from .detection import DetectionClient, Incident, IncidentPage, Severity, UpstreamError
 from .live_feed import LiveFeed
 from .response import Decision, ResponseController
@@ -37,6 +38,7 @@ from .permissions_setup import PermissionsSave, PermissionsSetup
 from .secret_store import SecretStore
 from .orchestration import Orchestrator, StartServices
 from .telegram_setup import TelegramSave, TelegramSetup, TelegramTest
+from .walkthrough import aggregate
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "bantis_dashboard_session"
@@ -111,6 +113,7 @@ class StatusFeed:
 def create_app(
     settings: Settings | None = None, *, transport=None, copilot_transport=None,
     provider_transport=None, telegram_transport=None, orchestration_runner=None,
+    coverage_transport=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     sessions = Sessions(settings.session_seconds)
@@ -150,7 +153,15 @@ def create_app(
                 trust_env=False,
                 transport=copilot_transport,
             ) as copilot_client,
+            httpx.AsyncClient(
+                base_url=(settings.gap_detector_url or "http://127.0.0.1:8300") + "/",
+                timeout=3.0,
+                follow_redirects=False,
+                trust_env=False,
+                transport=coverage_transport,
+            ) as coverage_client,
         ):
+            app.state.coverage = CoverageClient(coverage_client, bool(settings.gap_detector_url))
             app.state.copilot = CopilotClient(
                 copilot_client, bool(copilot_token)
             )
@@ -480,6 +491,10 @@ def create_app(
     )
     async def incident(request: Request, incident_id: str):
         return await request.app.state.detection.incident(incident_id)
+
+    @app.get("/api/incidents/{incident_id}/walkthrough", dependencies=[Depends(authenticated)])
+    async def walkthrough(request: Request, incident_id: str):
+        return await aggregate(request.app.state, incident_id, controller, audit_reader)
 
     @app.get(
         "/api/incidents/{incident_id}/events", dependencies=[Depends(authenticated)]
