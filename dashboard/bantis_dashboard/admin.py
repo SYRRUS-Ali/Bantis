@@ -137,13 +137,17 @@ class AdminStore:
 
     def create(self, username: str, password: str):
         with self.password_work(), self.connection() as db:
+            if self._record(db) is not None:
+                raise AdminError(409, "Administrator already exists. Sign in to continue")
+            # Hash before reserving SQLite's writer; another process may be
+            # creating its account too, so recheck under the transaction below.
+            salt = secrets.token_bytes(16)
+            digest = password_hash(password, salt)
             # The singleton constraint and write transaction cover other processes too.
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 if self._record(db) is not None:
                     raise AdminError(409, "Administrator already exists. Sign in to continue")
-                salt = secrets.token_bytes(16)
-                digest = password_hash(password, salt)
                 db.execute("INSERT INTO administrator VALUES (1, ?, ?, ?, 'scrypt-v1')",
                            (username, salt, digest))
 

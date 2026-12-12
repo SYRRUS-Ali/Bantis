@@ -4,6 +4,10 @@ Status: planned documentation milestone. This file defines scope and acceptance
 criteria; it does not claim that the profile, assessment or diploma submission
 has been completed.
 
+The [feature validation record](m8-validation.md) documents the tested mapping,
+coverage and incident-display paths, reproduced corrections, and the remaining
+profile/diploma evidence boundary.
+
 ## Objective and boundary
 
 Prepare a small, defensible NIST CSF 2.0 mapping of the existing Bantis lab for

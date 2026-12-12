@@ -145,6 +145,22 @@ def test_concurrent_process_stores_create_exactly_one_admin(tmp_path):
         assert db.execute("SELECT count(*) FROM administrator").fetchone()[0] == 1
 
 
+def test_password_hashing_does_not_hold_the_database_write_lock(tmp_path, monkeypatch):
+    from bantis_dashboard import admin
+
+    store = AdminStore(tmp_path)
+
+    def hashing_without_lock(password, salt):
+        with sqlite3.connect(store.path, timeout=0) as probe:
+            probe.execute("BEGIN IMMEDIATE")
+            probe.rollback()
+        return b"x" * 32
+
+    monkeypatch.setattr(admin, "password_hash", hashing_without_lock)
+    store.create("operator", PASSWORD)
+    assert store.created()
+
+
 def test_failed_write_can_be_retried_without_partial_account(setup, monkeypatch):
     client, _, _ = setup
     from bantis_dashboard import admin

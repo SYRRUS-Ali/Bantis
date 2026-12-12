@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -24,6 +25,19 @@ LIVE_DETAILS = {
 }
 
 
+def _csf_mapping(technique: str) -> dict | None:
+    row = _CSF_TABLE["mappings"].get(technique)
+    fields = ("csf_subcategory", "outcome_summary", "rationale", "limitation", "scope")
+    if not isinstance(row, dict) or not all(
+        isinstance(row.get(field), str) and row[field].strip() for field in fields
+    ):
+        return None
+    if (not re.fullmatch(r"(?:GV|ID|PR|DE|RS|RC)\.[A-Z]{2}-\d{2}", row["csf_subcategory"])
+            or row["scope"] not in {"emitted", "contextual"}):
+        return None
+    return row
+
+
 class Incident(BaseModel):
     incident_id: str
     created_at: datetime
@@ -41,8 +55,8 @@ class Incident(BaseModel):
         """Enrich at presentation time from the project's canonical static table."""
         controls = []
         for technique in dict.fromkeys(self.mitre_techniques):
-            row = _CSF_TABLE["mappings"].get(technique)
-            if not row or not row.get("csf_subcategory"):
+            row = _csf_mapping(technique)
+            if row is None:
                 controls.append({"mitre_technique": technique, "csf_subcategory": None,
                                  "outcome_summary": "Unclassified",
                                  "rationale": "No related CSF outcome is assigned in the static mapping.",
@@ -60,7 +74,7 @@ class Incident(BaseModel):
     @property
     def unmapped_mitre_techniques(self) -> list[str]:
         return [technique for technique in dict.fromkeys(self.mitre_techniques)
-                if not (_CSF_TABLE["mappings"].get(technique) or {}).get("csf_subcategory")]
+                if _csf_mapping(technique) is None]
 
     @computed_field
     @property

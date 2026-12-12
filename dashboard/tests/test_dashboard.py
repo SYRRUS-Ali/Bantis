@@ -171,7 +171,10 @@ def test_iso_overlay_is_optional_and_does_not_break_nist(stack, monkeypatch, ove
         assert data["nist_csf_controls"][0]["csf_subcategory"] == "ID.RA-09"
 
 
-@pytest.mark.parametrize("mapping", [None, {}, {"csf_subcategory": None}])
+@pytest.mark.parametrize("mapping", [None, {}, {"csf_subcategory": None},
+                                     "invalid row", ["invalid row"],
+                                     {"csf_subcategory": 123}, {"csf_subcategory": "not-a-control"},
+                                     {"csf_subcategory": "ID.RA-09"}])
 def test_missing_csf_assignment_is_unclassified_in_list_and_detail(stack, monkeypatch, mapping):
     from bantis_dashboard.detection import _CSF_TABLE
 
@@ -186,6 +189,10 @@ def test_missing_csf_assignment_is_unclassified_in_list_and_detail(stack, monkey
         assert control["csf_subcategory"] is None
         assert control["outcome_summary"] == "Unclassified"
         assert incident["unmapped_mitre_techniques"] == ["T1195.001"]
+        assert incident["iso27001_controls"] == []
+    evidence = client.get("/api/incidents/incident-1/events")
+    assert evidence.status_code == 200
+    assert evidence.json()
 
 
 @pytest.mark.parametrize("techniques", [["T0000", "T0000"], []])

@@ -571,10 +571,13 @@ Incident rows automatically show related NIST CSF 2.0 IDs below their MITRE
 techniques. Open an incident to see each technique-to-outcome relationship,
 summary, rationale, mapping scope and limitation. Composite incidents show all
 matched techniques; repeated technique IDs produce one relationship. Unknown
-techniques and entries with no assigned CSF subcategory display **Unclassified**
+techniques and entries with no usable CSF mapping display **Unclassified**
 while preserving the technique ID. Mixed incidents retain their known outcomes
 alongside unclassified techniques; an empty technique list shows an Unclassified
 empty state. No CSF ID is invented for a missing assignment.
+Non-object rows, invalid subcategory identifiers, missing display fields and
+unsupported scope labels also use this fallback instead of interrupting incident
+serialization. An unusable CSF row cannot generate an optional ISO relationship.
 
 The authenticated dashboard list and detail APIs add `nist_csf_controls` and
 `unmapped_mitre_techniques`, computed from the incident's MITRE IDs and the
