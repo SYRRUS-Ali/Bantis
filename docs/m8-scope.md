@@ -40,8 +40,12 @@ is an assessed business.
 | `docs/m8-diploma-summary.md` | About 600–900 words, one reused architecture diagram if useful | Explain scope, one detection example, one limitation, and how evidence supports the selected outcomes; cite the profile and original sources. |
 | Closure note appended to this scope | Short result and remaining-work table | Record actual checks, unresolved gaps and reviewed deliverables. No compliance score or invented evidence. |
 
-These deliverable paths are planned, not existing links. M8 does not introduce
-a database schema, API, dashboard page, model call or new dependency. Reuse
+These deliverable paths are planned, not existing links. The remaining profile
+and diploma documentation work needs no new database schema, API, dashboard
+page, model call or dependency. The static mapping, incident enrichment and
+mapped coverage API have since been implemented; see the
+[current M8 overview](../README.md#m8-basic-nist-csf-mapping-and-evidence).
+Reuse
 the [Purple Team architecture](purple-team-loop.md),
 [quality assessment](rule-quality-review.md) and
 [verified integration finding](integration-findings.md).

@@ -196,15 +196,6 @@ class DetectionClient:
 
     async def evidence(self, incident_id: str) -> list[Evidence]:
         raw = await self.get(f"incidents/{quote(incident_id, safe='')}/events")
-        allowed = {
-            "scenario",
-            "status",
-            "mitre_technique",
-            "artifact",
-            "tool_returncode",
-            "registry",
-            "image",
-        }
         try:
             if not isinstance(raw, list):
                 raise TypeError("Expected an evidence list")
@@ -212,17 +203,12 @@ class DetectionClient:
             for event in raw:
                 details = event.get("details", {})
                 selected = {
-                    key: value for key, value in details.items() if key in allowed
+                    key: value for key, value in details.items() if key in LIVE_DETAILS
                 }
                 result.append(Evidence.model_validate({**event, "details": selected}))
             return sorted(
                 result,
-                key=lambda item: (
-                    item.timestamp.replace(tzinfo=timezone.utc)
-                    if item.timestamp.tzinfo is None
-                    else item.timestamp.astimezone(timezone.utc),
-                    item.event_id,
-                ),
+                key=lambda item: (item.timestamp, item.event_id),
             )
         except (ValidationError, ValueError, AttributeError, TypeError) as exc:
             raise UpstreamError(
