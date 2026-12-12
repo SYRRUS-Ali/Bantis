@@ -5,9 +5,10 @@
 This record covers implemented M8 mapping and presentation features: the
 static MITRE-to-CSF table, Unclassified fallback, mapped detection coverage,
 and optional ISO references. It also exercises their existing M3/M7 and
-dashboard integration boundaries. It does not declare the whole milestone
-complete: `docs/nist-csf-profile.md` and `docs/m8-diploma-summary.md` remain
-planned deliverables in the [scope](m8-scope.md).
+dashboard integration boundaries. At that validation point, the profile and
+diploma summary were still absent. They are now supplied by the separate
+[closure handoff](m8-closure.md); this historical validation record does not
+establish operator acceptance or organizational compliance.
 
 ## Reproduced issues and corrections
 
@@ -104,4 +105,5 @@ Upstream asyncio/websocket deprecation warnings remain visible.
 
 Passing application checks does not establish NIST outcome achievement, ISO
 conformity, operational detection latency or a completed Current/Target Profile.
-The diploma evidence work and deployment validation remain separate follow-up.
+The diploma documents are now supplied at handoff; actual operator acceptance,
+submission and deployment validation remain separate follow-up.

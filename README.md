@@ -67,9 +67,11 @@ or academic progress. Commits remain manual.
 
 ## M8: Basic NIST CSF mapping and evidence
 
-M8 is **in progress**. The [mini scope](docs/m8-scope.md) prioritizes a small
-CSF 2.0 evidence package that supports diploma preparation within the maintenance
-budget. The following mapping and presentation capabilities are implemented:
+M8's **local delivery package is complete**, with operator acceptance and release
+tagging left to the manual handoff. The [scope](docs/m8-scope.md) and
+[closure summary](docs/m8-closure.md) describe the implementation, documents,
+evidence limits and proposed `v1.2.0-compliance-mapping` tag. The following
+mapping and presentation capabilities are implemented:
 
 | Capability | Current behavior | Reference |
 | --- | --- | --- |
@@ -98,10 +100,12 @@ Then open `http://127.0.0.1:8300/coverage/compliance`. The API reads the saved
 report; regenerate it to reflect newer exercise results and inspect its
 `observed_at`. See the linked guide for report generation and error behavior.
 
-The Current/Target Profile for eight selected outcomes across the six functions,
-up to three prioritized follow-up actions, the short diploma summary and M8
-closeout remain planned. The initial budget is five short daily sessions plus
-closeout review. This section does not declare M8 complete or create a release.
+The [Current/Target Profile](docs/nist-csf-profile.md) covers eight selected
+outcomes across the six functions and records three prioritized follow-up
+actions. The [diploma summary](docs/m8-diploma-summary.md) explains the contribution
+and a preserved loop example. Several outcomes remain unevidenced, particularly
+independent-source correlation and full-lab recovery; document delivery is not
+proof of compliance. No release or tag is created by this update.
 
 The [M8 validation record](docs/m8-validation.md) contains the completed local
 checks, reproduced fixes and evidence limits for the implemented features.

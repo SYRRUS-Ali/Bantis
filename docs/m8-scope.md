@@ -1,9 +1,10 @@
 # M8 Mini Scope: Basic NIST CSF Evidence Profile
 
-Status: in progress. The static mapping, incident presentation, coverage API
-and optional ISO reference layer are implemented and locally validated. The
-Current/Target Profile, prioritized action list, diploma summary and milestone
-closeout remain planned; the milestone is not complete.
+Status: local delivery package complete; operator acceptance and release tagging
+remain manual. The implemented features, [Current/Target Profile](nist-csf-profile.md),
+three follow-up actions, [diploma summary](m8-diploma-summary.md) and
+[closure handoff](m8-closure.md) are available. No operator sign-off or
+certification is asserted.
 
 The [feature validation record](m8-validation.md) documents the tested mapping,
 coverage and incident-display paths, reproduced corrections, and the remaining
@@ -46,9 +47,9 @@ is an assessed business.
 | `docs/m8-diploma-summary.md` | About 600–900 words, one reused architecture diagram if useful | Explain scope, one detection example, one limitation, and how evidence supports the selected outcomes; cite the profile and original sources. |
 | Closure note appended to this scope | Short result and remaining-work table | Record actual checks, unresolved gaps and reviewed deliverables. No compliance score or invented evidence. |
 
-These deliverable paths are planned, not existing links. The remaining profile
-and diploma documentation work needs no new database schema, API, dashboard
-page, model call or dependency. The static mapping, incident enrichment and
+The deliverable paths above now exist; use the profile, summary and closure
+links at the top of this page. Their completion required no new database schema,
+API, dashboard page, model call or dependency. The static mapping, incident enrichment and
 mapped coverage API have since been implemented; see the
 [current M8 overview](../README.md#m8-basic-nist-csf-mapping-and-evidence).
 Reuse
@@ -127,5 +128,17 @@ Larger improvements go into the action list with a reason and separate scope.
 - Documentation checks pass; any behavior fix has its own relevant tests and recorded results.
 - An operator reviews the profile and summary. Actual operator approval is recorded only when provided.
 
-Do not mark M8 closed just because this scope is written or the daily commit
-count is met. There is no release tag or publication step in this mini scope.
+Do not infer operator acceptance from document completion or commit counts.
+The original mini scope had no release step; the requested closure handoff now
+proposes a manual tag without creating or publishing it.
+
+## Closure handoff
+
+| Exit item | Delivery result |
+| --- | --- |
+| Eight-outcome profile and three actions | Delivered with local statuses, evidence limits, owner roles and verification actions; no organizational achievement rating. |
+| Diploma summary | Delivered within the scoped length with a real loop output example explicitly labeled as synthetic integration evidence. |
+| Runtime verification | Recorded in the feature validation report; not newly rerun for the documentation-only handoff. |
+| Documentation verification | Links, identifiers, mapping consistency, summary length and whitespace checked for the closure package. |
+| Operator review | Pending actual acceptance; no reviewer identity or decision fabricated. |
+| Tag and publication | Proposed in the closure guide; left for manual execution on the reviewed commit. |
