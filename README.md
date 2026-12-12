@@ -110,6 +110,15 @@ proof of compliance. No release or tag is created by this update.
 The [M8 validation record](docs/m8-validation.md) contains the completed local
 checks, reproduced fixes and evidence limits for the implemented features.
 
+## M9: Five-stage walkthrough design
+
+The [M9 design](docs/m9-design.md) maps a provisional five-stage presentation to
+existing live-event, incident, analysis, response-review and compliance APIs.
+It specifies identifiers, freshness, independent failure states and the missing
+dashboard-to-Gap-Detector read integration. The demo's exact five labels/order
+remain unconfirmed; this is a design proposal, not an implemented page or an
+approved reproduction of the demo.
+
 ## Quick start
 
 ### Requirements
