@@ -103,6 +103,9 @@ up to three prioritized follow-up actions, the short diploma summary and M8
 closeout remain planned. The initial budget is five short daily sessions plus
 closeout review. This section does not declare M8 complete or create a release.
 
+The [M8 validation record](docs/m8-validation.md) contains the completed local
+checks, reproduced fixes and evidence limits for the implemented features.
+
 ## Quick start
 
 ### Requirements

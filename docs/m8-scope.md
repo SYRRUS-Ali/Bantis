@@ -1,12 +1,14 @@
 # M8 Mini Scope: Basic NIST CSF Evidence Profile
 
-Status: planned documentation milestone. This file defines scope and acceptance
-criteria; it does not claim that the profile, assessment or diploma submission
-has been completed.
+Status: in progress. The static mapping, incident presentation, coverage API
+and optional ISO reference layer are implemented and locally validated. The
+Current/Target Profile, prioritized action list, diploma summary and milestone
+closeout remain planned; the milestone is not complete.
 
 The [feature validation record](m8-validation.md) documents the tested mapping,
 coverage and incident-display paths, reproduced corrections, and the remaining
-profile/diploma evidence boundary.
+profile/diploma evidence boundary. Its recorded test counts describe that
+validation run, not a guarantee about later revisions.
 
 ## Objective and boundary
 
