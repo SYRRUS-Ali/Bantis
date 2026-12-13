@@ -15,6 +15,26 @@ tabs: **Live events**, **Incident**, **Analysis**, **Response review** and
 that response; **Refresh stages** explicitly reloads it. Arrow keys wrap between
 tabs; Home and End select the first and last tabs. Tab moves into the panel.
 
+Each stage opens on **Description**, a factual narrative assembled from the
+current aggregation response. **Evidence** retains the source records and
+existing detail view. Both content tabs support the same arrow/Home/End keys;
+switching between them makes no additional API requests. The selected content
+tab is retained while switching stages and resets to Description for a new
+incident.
+
+| Stage | Description data |
+| --- | --- |
+| Live events | Matching live/persisted event counts, source names, event types, missing IDs and last successful live observation. Window absence is not reported as a detection gap. |
+| Incident | Recorded summary, incident ID, creation time, severity, correlation pattern/window, event-ID count, detection confidence and MITRE techniques. |
+| Analysis | Recorded status, time, note, reasoning, model confidence and recommendation; follow-up count and latest reply time. Missing, skipped and failed analysis remain explicit. |
+| Response review | Pending proposal count, controller mode, action identities/types/expiry and the returned audit page's entries, statuses, attempts and sequence boundary. Approval or an empty queue does not imply execution. |
+| Compliance | Actual technique-to-CSF relationships/rationales, Unclassified techniques, optional ISO relationship count and saved report coverage/observation time. Null coverage stays unavailable; a valid 0% is shown as 0%. |
+
+Descriptions use the same source availability labels and freshness context as
+Evidence. Refresh updates both views; a failed refresh keeps the stale-data
+notice. Source text is inserted as text, never interpreted as HTML. Descriptions
+do not call a provider, generate substitute evidence or add a lifecycle score.
+
 Each source displays its availability and read time. Source timestamps remain
 separate from the saved report's observation time. A failed refresh retains
 the previous data with a visible stale notice. Closing the dialog, changing
@@ -135,5 +155,8 @@ disposable/mock sources and do not call providers or execute responses.
 The browser smoke script requires Playwright and its Chromium browser. Its
 walkthrough checks cover all five tabs, one-read reuse, keyboard focus, mobile
 overflow, text rendering, failed refresh/recovery, late responses and cleanup.
+Description checks additionally cover all five narratives, content-tab keyboard
+controls, refreshed analysis status/mappings, Unclassified techniques and the
+distinction between null coverage and 0%.
 The script also exercises the existing review controls against disposable
 fixtures; it does not use production response services.

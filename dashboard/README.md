@@ -20,6 +20,10 @@ Incident, Analysis, Response review and Compliance. Select a stage to load the
 aggregation once, switch between stages without another read, or refresh
 explicitly. Arrow keys, Home and End move between stage tabs. Source failures
 stay visible independently, and a failed refresh retains visibly stale data.
+Each stage defaults to Description, assembled from its actual aggregated fields.
+Switch to Evidence for the source details; switching content tabs reuses the
+loaded response and supports the same keyboard controls. Descriptions preserve
+missing-source, analysis-status, Unclassified and null-coverage states.
 Existing analysis and response action controls remain below the walkthrough.
 Optional response review connects incident proposals to the local controller's
 Approve, Modify, and Dismiss flow. Approval can execute actions under the existing

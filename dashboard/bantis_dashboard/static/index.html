@@ -273,7 +273,13 @@
         <button id="stage-compliance" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="compliance">5. Compliance</button>
       </div>
       <p id="walkthrough-notice" role="status" aria-live="polite"></p>
-      <div id="walkthrough-content" role="tabpanel" aria-labelledby="stage-events" tabindex="0"></div>
+      <div id="walkthrough-content" role="tabpanel" aria-labelledby="stage-events" tabindex="0">
+        <div id="walkthrough-view-tabs" class="walkthrough-tabs walkthrough-views" role="tablist" aria-label="Stage content">
+          <button id="walkthrough-description-tab" type="button" role="tab" aria-controls="walkthrough-body" aria-selected="true" tabindex="0" data-view="description">Description</button>
+          <button id="walkthrough-evidence-tab" type="button" role="tab" aria-controls="walkthrough-body" aria-selected="false" tabindex="-1" data-view="evidence">Evidence</button>
+        </div>
+        <div id="walkthrough-body" role="tabpanel" aria-labelledby="walkthrough-description-tab" tabindex="0"></div>
+      </div>
     </section>
     <div class="investigation-grid">
       <section id="detail-content" aria-label="Incident facts and evidence"></section>

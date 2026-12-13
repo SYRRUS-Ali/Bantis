@@ -1,13 +1,13 @@
 "use strict";
 
-const walkthrough = { id: null, stage: "events", data: null, request: 0, controller: null, busy: false };
+const walkthrough = { id: null, stage: "events", view: "description", data: null, request: 0, controller: null, busy: false };
 
 function resetWalkthrough() {
   walkthrough.request++;
   walkthrough.controller?.abort();
   walkthrough.id = null; walkthrough.data = null; walkthrough.busy = false;
   $("walkthrough-view").hidden = true;
-  $("walkthrough-content").replaceChildren();
+  $("walkthrough-body").replaceChildren();
   $("walkthrough-content").removeAttribute("aria-busy");
   $("walkthrough-notice").textContent = "";
   $("walkthrough-refresh").disabled = false;
@@ -15,9 +15,21 @@ function resetWalkthrough() {
 
 function openWalkthrough(id) {
   walkthrough.id = id; walkthrough.stage = "events";
+  selectWalkthroughView("description", false);
   $("walkthrough-view").hidden = false;
   selectWalkthroughStage("events", false);
   $("walkthrough-notice").textContent = "Select a stage to load its read-only evidence.";
+}
+
+function selectWalkthroughView(view, load = true) {
+  walkthrough.view = view;
+  for (const tab of document.querySelectorAll("#walkthrough-view-tabs [role=tab]")) {
+    const selected = tab.dataset.view === view;
+    tab.setAttribute("aria-selected", String(selected)); tab.tabIndex = selected ? 0 : -1;
+  }
+  $("walkthrough-body").setAttribute("aria-labelledby", `walkthrough-${view}-tab`);
+  renderWalkthrough();
+  if (load && !walkthrough.data && !walkthrough.busy) loadWalkthrough();
 }
 
 function selectWalkthroughStage(stage, load = true) {
@@ -90,10 +102,82 @@ function walkthroughEvents(section, data) {
   if (!data.items.length) section.append(node("p", "No matching events returned. This does not establish a detection gap."));
 }
 
+function walkthroughCount(count, noun, plural = `${noun}s`) {
+  return `${count} ${count === 1 ? noun : plural}`;
+}
+
+function renderWalkthroughDescription(content, stages) {
+  const source = (title, result, render) => content.append(walkthroughSource(title, result, render));
+  switch (walkthrough.stage) {
+    case "events":
+      source("Live event window", stages.events.live, (section, data) => {
+        const sources = [...new Set(data.items.map((event) => event.source))];
+        section.append(node("p", `The bounded live window contains ${walkthroughCount(data.items.length, "event")} linked to incident ${walkthrough.id}${sources.length ? ` from ${sources.join(", ")}` : ""}. Missing correlated event IDs in this window: ${data.missing_event_ids.length}.`));
+        if (data.last_success_at) section.append(node("p", `The last successful source observation was ${time(data.last_success_at)}.`));
+        if (data.gap_possible) section.append(node("p", "Polling indicates a possible gap in the live window."));
+        section.append(node("p", "Window absence does not establish a detection gap."));
+      });
+      source("Persisted incident evidence", stages.events.evidence, (section, data) => {
+        section.append(node("p", `M3 returned ${walkthroughCount(data.items.length, "persisted evidence event")} for this incident. Missing correlated event IDs: ${data.missing_event_ids.length}${data.missing_event_ids.length ? ` (${data.missing_event_ids.join(", ")})` : ""}.`));
+        if (data.items.length) section.append(node("p", `Returned event types: ${[...new Set(data.items.map((event) => event.event_type))].join(", ")}.`));
+      });
+      break;
+    case "incident":
+      source("Detected incident", stages.incident, (section, incident) => {
+        section.append(node("p", incident.summary), node("p", `Incident ${incident.incident_id} was recorded at ${time(incident.created_at)} with ${incident.severity} severity. Its ${incident.pattern} rule correlated ${incident.correlated_event_ids.length} event IDs in a ${incident.window_seconds}-second window, with ${Math.round(incident.confidence * 100)}% detection confidence.`),
+          node("p", `Recorded MITRE techniques: ${incident.mitre_techniques.join(", ") || "None"}.`));
+      });
+      break;
+    case "analysis":
+      source("Recorded analysis", stages.analysis.record, (section, record) => {
+        const labels = { not_recorded: "No analysis is recorded", skipped: "Recorded analysis was skipped", failed: "Recorded analysis failed", analyzed: "Analysis is recorded" };
+        section.append(node("p", `${labels[record.status] || record.status} for incident ${walkthrough.id}${record.recorded_at ? ` at ${time(record.recorded_at)}` : ""}.`));
+        if (record.note) section.append(node("p", record.note));
+        if (record.analysis) {
+          section.append(node("p", record.analysis.reasoning),
+            node("p", `The recorded model ${record.analysis.model} reported ${Math.round(record.analysis.confidence * 100)}% AI confidence, separate from detection confidence.`),
+            node("p", `Recorded recommendation (${record.analysis.proposed_action.type}): ${record.analysis.proposed_action.description}`));
+        }
+        section.append(node("p", "Reading this record does not generate new analysis or execute a recommendation."));
+      });
+      source("Recorded questions", stages.analysis.questions, (section, records) => {
+        section.append(node("p", `Recorded follow-up replies for this incident: ${records.length}.`));
+        if (records.length) section.append(node("p", `The latest recorded reply is dated ${time(records[records.length - 1].asked_at)}.`));
+      });
+      break;
+    case "response":
+      source("Pending controller proposals", stages.response.proposals, (section, data) => {
+        section.append(node("p", `The controller returned ${walkthroughCount(data.items.length, "pending proposal")} for incident ${walkthrough.id}. ${data.dry_run ? "It is configured for dry run; approvals record plans." : "It is configured for live mode; explicit approval may execute an action."}`));
+        for (const proposal of data.items) section.append(node("p", `${proposal.action_id} proposes ${proposal.type}${proposal.expires_at ? ` and expires at ${time(proposal.expires_at)}` : ""}.`));
+      });
+      source("Audit evidence", stages.response.audit, (section, data) => {
+        section.append(node("p", `The audit page returned ${data.items.length} of ${data.total} matching entries for this incident, through sequence ${data.through_sequence}.`));
+        for (const item of data.items) section.append(node("p", `At ${time(item.at)}, action ${item.action_id} recorded ${item.event}${item.status ? ` with status ${item.status}` : " without an execution status"}${item.attempt_id ? ` (attempt ${item.attempt_id})` : ""}.`));
+      });
+      content.append(node("p", "An empty queue or an approval record alone does not prove that a response executed or succeeded."));
+      break;
+    case "compliance":
+      source("Incident mapping", stages.compliance.mapping, (section, data) => {
+        section.append(node("p", `This incident has ${walkthroughCount(data.nist_csf_controls.filter((control) => control.csf_subcategory).length, "mapped technique-to-CSF relationship")} and ${walkthroughCount(data.unmapped_mitre_techniques.length, "Unclassified technique")}.`));
+        for (const control of data.nist_csf_controls) section.append(node("p", `${control.mitre_technique} → ${control.csf_subcategory || "Unclassified"}: ${control.outcome_summary}`), node("p", control.rationale));
+        if (data.unmapped_mitre_techniques.length) section.append(node("p", `Unclassified techniques: ${data.unmapped_mitre_techniques.join(", ")}.`));
+        section.append(node("p", `Optional ISO 27001 relationships available in Evidence: ${data.iso27001_controls.length}.`));
+      });
+      source("Saved report coverage", stages.compliance.coverage, (section, data) => {
+        const coverage = data.coverage_percentage === null ? "No coverage percentage is available" : `Mapped detection coverage is ${data.coverage_percentage}%`;
+        section.append(node("p", `${coverage}; ${data.covered_controls} of ${data.total_controls} report outcomes have timely detection evidence. Mapping is ${data.mapping_complete ? "complete" : "incomplete"}.`),
+          node("p", `This exercise-wide report was observed at ${time(data.observed_at)}. It is not a score for the selected incident.`), node("p", data.limitation));
+      });
+      content.append(node("p", "These project-authored relationships do not establish control implementation or organizational compliance."));
+      break;
+  }
+}
+
 function renderWalkthrough() {
-  const content = $("walkthrough-content"); content.replaceChildren();
+  const content = $("walkthrough-body"); content.replaceChildren();
   if (!walkthrough.data) { content.append(node("p", "Select a stage or refresh to load evidence.")); return; }
   const stages = walkthrough.data.stages;
+  if (walkthrough.view === "description") { renderWalkthroughDescription(content, stages); return; }
   const source = (title, result, render) => content.append(walkthroughSource(title, result, render));
   switch (walkthrough.stage) {
     case "events":
@@ -157,16 +241,20 @@ function renderWalkthrough() {
 }
 
 document.getElementById("walkthrough-refresh").addEventListener("click", loadWalkthrough);
-const walkthroughTabs = [...document.querySelectorAll("#walkthrough-tabs [role=tab]")];
-for (const tab of walkthroughTabs) {
-  tab.addEventListener("click", () => selectWalkthroughStage(tab.dataset.stage));
-  tab.addEventListener("keydown", (event) => {
-    let index = walkthroughTabs.indexOf(tab);
-    if (event.key === "ArrowRight") index = (index + 1) % walkthroughTabs.length;
-    else if (event.key === "ArrowLeft") index = (index + walkthroughTabs.length - 1) % walkthroughTabs.length;
-    else if (event.key === "Home") index = 0;
-    else if (event.key === "End") index = walkthroughTabs.length - 1;
-    else return;
-    event.preventDefault(); walkthroughTabs[index].focus(); selectWalkthroughStage(walkthroughTabs[index].dataset.stage);
-  });
+function bindWalkthroughTabs(selector, key, select) {
+  const tabs = [...document.querySelectorAll(selector)];
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => select(tab.dataset[key]));
+    tab.addEventListener("keydown", (event) => {
+      let index = tabs.indexOf(tab);
+      if (event.key === "ArrowRight") index = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") index = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === "Home") index = 0;
+      else if (event.key === "End") index = tabs.length - 1;
+      else return;
+      event.preventDefault(); tabs[index].focus(); select(tabs[index].dataset[key]);
+    });
+  }
 }
+bindWalkthroughTabs("#walkthrough-tabs [role=tab]", "stage", selectWalkthroughStage);
+bindWalkthroughTabs("#walkthrough-view-tabs [role=tab]", "view", selectWalkthroughView);

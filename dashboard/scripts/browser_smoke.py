@@ -241,6 +241,75 @@ def check_response_review(page):
     expect(page.locator("#response-notice")).to_contain_text("No pending controller proposals")
 
 
+def check_walkthrough_descriptions(page, tabs):
+    description = page.locator("#walkthrough-description-tab")
+    evidence = page.locator("#walkthrough-evidence-tab")
+    expect(description).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#walkthrough-body")).to_contain_text("M3 returned 1 persisted evidence event")
+    tabs.nth(1).click()
+    expect(page.locator("#walkthrough-body")).to_contain_text("Incident incident-0 was recorded")
+    expect(page.locator("#walkthrough-body")).to_contain_text("60-second window")
+    tabs.nth(2).click()
+    expect(page.locator("#walkthrough-body")).to_contain_text("recorded model fixture-model reported 70% AI confidence")
+    assert page.locator("#walkthrough-body img").count() == 0
+    tabs.nth(3).click()
+    expect(page.locator("#walkthrough-body")).to_contain_text("pending proposals for incident incident-0")
+    expect(page.locator("#walkthrough-body")).to_contain_text("through sequence")
+    tabs.nth(4).click()
+    expect(page.locator("#walkthrough-body")).to_contain_text("1 mapped technique-to-CSF relationship")
+    expect(page.locator("#walkthrough-body")).to_contain_text("ID.RA-09")
+    expect(page.locator("#walkthrough-body")).to_contain_text("Not configured")
+    description.focus()
+    description.press("ArrowRight")
+    expect(evidence).to_be_focused()
+    expect(evidence).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#walkthrough-body")).to_have_attribute("aria-labelledby", "walkthrough-evidence-tab")
+    evidence.press("Home")
+    expect(description).to_be_focused()
+    expect(page.locator("#walkthrough-body")).to_have_attribute("aria-labelledby", "walkthrough-description-tab")
+    evidence.click()
+    tabs.nth(0).click()
+
+
+def check_description_refresh(page, tabs):
+    page.locator("#walkthrough-description-tab").click()
+    tabs.nth(2).click()
+    FixtureHandler.analysis_state = "skipped"
+    try:
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body")).to_contain_text("Recorded analysis was skipped")
+        assert "reported 70%" not in page.locator("#walkthrough-body").inner_text()
+    finally:
+        FixtureHandler.analysis_state = "analyzed"
+    FixtureHandler.incident_techniques = ["T0000"]
+    try:
+        tabs.nth(4).click()
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body")).to_contain_text("0 mapped technique-to-CSF relationships and 1 Unclassified")
+        expect(page.locator("#walkthrough-body")).to_contain_text("Unclassified techniques: T0000")
+    finally:
+        FixtureHandler.incident_techniques = ["T1195.001"]
+    payload = page.request.get(page.evaluate("location.origin") + "/api/incidents/incident-0/walkthrough").json()
+    for percentage, complete, expected in [
+        (None, False, "No coverage percentage is available"),
+        (0, True, "Mapped detection coverage is 0%"),
+    ]:
+        payload["stages"]["compliance"]["coverage"].update(status="available", error=None, data={
+            "coverage_percentage": percentage, "mapping_complete": complete,
+            "covered_controls": 0, "total_controls": 3,
+            "observed_at": "2026-12-13T08:00:00Z",
+            "limitation": "Fixture report: mapped detection evidence does not establish compliance.",
+        })
+        page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(json=payload))
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body")).to_contain_text(expected)
+        expect(page.locator("#walkthrough-body")).to_contain_text("not a score for the selected incident")
+        page.unroute("**/api/incidents/*/walkthrough")
+    page.locator("#walkthrough-refresh").click()
+    expect(page.locator("#walkthrough-body")).to_contain_text("Not configured")
+    page.locator("#walkthrough-evidence-tab").click()
+
+
 def check_walkthrough(page, screenshots):
     page.set_viewport_size({"width": 1440, "height": 1100})
     tabs = page.locator("#walkthrough-tabs [role=tab]")
@@ -257,6 +326,7 @@ def check_walkthrough(page, screenshots):
     try:
         tabs.nth(0).click()
         expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        check_walkthrough_descriptions(page, tabs)
         expect(page.locator("#walkthrough-content")).to_contain_text("Persisted incident evidence")
         expect(page.locator("#walkthrough-content")).to_contain_text("malicious-dependency")
         tabs.nth(1).click()
@@ -272,22 +342,25 @@ def check_walkthrough(page, screenshots):
         expect(page.locator("#walkthrough-content")).to_contain_text("Not configured")
         expect(page.locator("#walkthrough-content")).to_contain_text("not an incident score")
         assert reads == ["GET"]
+        check_description_refresh(page, tabs)
         tabs.nth(4).press("Home")
         expect(tabs.nth(0)).to_be_focused()
         expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
         tabs.nth(0).press("ArrowLeft")
         expect(tabs.nth(4)).to_be_focused()
         expect(page.locator("#walkthrough-content")).to_have_attribute("aria-labelledby", "stage-compliance")
+        page.locator("#walkthrough-description-tab").click()
         if screenshots:
             page.locator("#incident-dialog").evaluate("el => el.scrollTop = 0")
-            page.screenshot(path=str(screenshots / "walkthrough-desktop.png"))
+            page.screenshot(path=str(screenshots / "walkthrough-description-desktop.png"))
         page.set_viewport_size({"width": 390, "height": 844})
         tabs.nth(2).click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
         if screenshots:
-            page.locator("#incident-dialog").evaluate("el => el.scrollTop = 0")
-            page.screenshot(path=str(screenshots / "walkthrough-mobile.png"))
+            page.locator("#walkthrough-view-tabs").scroll_into_view_if_needed()
+            page.screenshot(path=str(screenshots / "walkthrough-description-mobile.png"))
+        page.locator("#walkthrough-evidence-tab").click()
         page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(status=503, json={"detail": "Fixture source unavailable"}))
         page.locator("#walkthrough-refresh").click()
         expect(page.locator("#walkthrough-notice")).to_contain_text("Showing stale stage data")
@@ -408,7 +481,7 @@ def check_incidents(page, screenshots):
         )
     page.keyboard.press("Escape")
     expect(page.locator("#walkthrough-view")).to_be_hidden()
-    expect(page.locator("#walkthrough-content")).to_be_empty()
+    expect(page.locator("#walkthrough-body")).to_be_empty()
     expect(page.locator("#incident-rows tr")).to_have_count(1)
     expect(page.locator("#severity")).to_have_value("high")
     page.locator("#incident-rows .incident-link").click()
@@ -1154,7 +1227,7 @@ def create_app():
                 expect(page.locator("#incident-rows tr")).to_have_count(0)
                 expect(page.locator("#live-rows tr")).to_have_count(0)
                 expect(page.locator("#walkthrough-view")).to_be_hidden()
-                expect(page.locator("#walkthrough-content")).to_be_empty()
+                expect(page.locator("#walkthrough-body")).to_be_empty()
                 if args.admin_setup:
                     expect(page.locator("#admin-fields")).to_be_visible()
                     expect(page.locator("#admin-password")).to_have_value("")

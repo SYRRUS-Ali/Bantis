@@ -120,7 +120,9 @@ identifiers, freshness and independent failure states. The authenticated
 an optional server-side Gap Detector coverage read. The demo's exact five
 labels/order remain unconfirmed. Open an incident and select one of the five
 clickable stages to explore the aggregation; keyboard navigation and manual
-refresh are supported. Existing investigation and review controls remain below.
+refresh are supported. Each stage has Description and Evidence tabs; descriptions
+use the loaded incident/source data and refresh with it. Existing investigation
+and review controls remain below.
 
 ## Quick start
 
