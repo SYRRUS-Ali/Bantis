@@ -117,6 +117,9 @@ separate from the saved report's observation time. A failed refresh retains
 the previous data with a visible stale notice. Closing the dialog, changing
 incident or signing out clears the walkthrough and invalidates pending reads.
 An old reply cannot replace the newly selected incident's content.
+Event timelines retain source fractional seconds, including microseconds, in
+their UTC labels. See the [archive timeline validation](m9-timeline-validation.md)
+for the reproduced display fix, retained-record checks and provenance limits.
 
 The existing detailed evidence, analysis conversation and manual response
 controls remain below. Stage selection only reads evidence; sending questions

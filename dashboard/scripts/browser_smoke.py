@@ -32,6 +32,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
     copilot_available = True
     analysis_reasoning = '<img src=x onerror="window.untrustedExecuted=true"> Correlated evidence supports review.\n\nEvidence reviewed:\n- Dependency source\n- Incident event IDs'
     questions: ClassVar[list] = []
+    archived_incidents: ClassVar[list | None] = None
 
     def log_message(self, *_args):
         pass
@@ -99,6 +100,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
             }
             for index in range(21)
         ]
+        if self.archived_incidents is not None:
+            incidents = [item["incident"] for item in self.archived_incidents]
         if url.path == "/events":
             limit = int(parse_qs(url.query).get("limit", [500])[0])
             payload = {
@@ -123,6 +126,13 @@ class FixtureHandler(BaseHTTPRequestHandler):
                     },
                 }
             ]
+            if self.archived_incidents is not None:
+                record = next((item for item in self.archived_incidents
+                               if item["incident"]["incident_id"] == url.path.split("/")[2]), None)
+                if record is None:
+                    self.send_json({"detail": "Incident not found"}, status=404)
+                    return
+                payload = record["events"]
         elif url.path == "/incidents":
             params = parse_qs(url.query)
             items = incidents
@@ -143,7 +153,10 @@ class FixtureHandler(BaseHTTPRequestHandler):
                 "items": items[offset : offset + limit],
             }
         else:
-            payload = incidents[int(url.path.rsplit("-", 1)[1])]
+            payload = next((item for item in incidents if item["incident_id"] == url.path.split("/")[2]), None)
+            if payload is None:
+                self.send_json({"detail": "Incident not found"}, status=404)
+                return
         body = json.dumps(payload).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -1214,6 +1227,95 @@ def check_service_startup(page, *, args_screenshots):
     page.set_viewport_size({"width": 1440, "height": 1100})
 
 
+def check_archived_timelines(page, archive_path, screenshots):
+    records = json.loads(archive_path.read_text())["incidents"]
+    assert records, "The incident archive is empty"
+
+    def utc(value):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+
+    FixtureHandler.archived_incidents = records
+    FixtureHandler.copilot_available = False
+    try:
+        page.goto(page.evaluate("location.origin") + "/incidents")
+        assert page.evaluate("timelineTime('2026-10-15T16:42:54.000001+03:00')") == "2026-10-15 13:42:54.000001 UTC"
+        assert page.evaluate("timelineTime('2026-10-15T13:42:54Z')") == "2026-10-15 13:42:54 UTC"
+        assert page.evaluate("timelineTime('invalid')") == "Unavailable"
+        assert page.evaluate("timelineTime(null)") == "Unavailable"
+        expect(page.locator("#incident-rows tr")).to_have_count(min(20, len(records)))
+        page.evaluate("id => showIncident(id)", records[0]["incident"]["incident_id"])
+        expect(page.locator("#detail-notice")).to_contain_text("Selected evidence fields")
+        next_incident = records[min(1, len(records) - 1)]["incident"]
+        page.evaluate("""id => {
+            document.getElementById('incident-dialog').close();
+            showIncident(id);
+        }""", next_incident["incident_id"])
+        expect(page.locator("#detail-notice")).to_contain_text("Selected evidence fields")
+        expect(page.locator("#detail-title")).to_have_text(next_incident["summary"])
+        for record in records:
+            incident = record["incident"]
+            expected = sorted(record["events"], key=lambda event: (utc(event["timestamp"]), event["event_id"]))
+            # Select by identity so duplicate archive summaries are unambiguous.
+            page.evaluate("id => showIncident(id)", incident["incident_id"])
+            expect(page.locator("#detail-notice")).to_contain_text("Selected evidence fields")
+            entries = page.locator("#incident-timeline [data-event-id]")
+            expect(entries).to_have_count(len(expected))
+            assert entries.evaluate_all("items => items.map(el => el.dataset.eventId)") == [event["event_id"] for event in expected]
+            for index, event in enumerate(expected):
+                stamp = utc(event["timestamp"]).isoformat(sep=" ").replace("+00:00", " UTC")
+                expect(entries.nth(index).locator("p").first).to_contain_text(stamp)
+                details = json.loads(entries.nth(index).locator("pre").inner_text())
+                assert "tool_output_tail" not in details and "message" not in details
+            page.locator("#stage-events").click()
+            page.locator("#walkthrough-evidence-tab").click()
+            expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+            persisted = page.locator("#walkthrough-body .walkthrough-source").nth(1).locator("[data-event-id]")
+            expect(persisted).to_have_count(len(expected))
+            assert persisted.evaluate_all("items => items.map(el => el.dataset.eventId)") == [event["event_id"] for event in expected]
+            for index, event in enumerate(expected):
+                stamp = utc(event["timestamp"]).isoformat(sep=" ").replace("+00:00", " UTC")
+                expect(persisted.nth(index).locator("p").first).to_contain_text(stamp)
+            for width, height in [(1440, 1100), (390, 844), (320, 640)]:
+                page.set_viewport_size({"width": width, "height": height})
+                assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+                if screenshots and width != 320:
+                    page.locator("#incident-timeline").scroll_into_view_if_needed()
+                    page.screenshot(path=str(screenshots / f"archive-{incident['pattern']}-{width}.png"))
+            page.keyboard.press("Escape")
+            expect(page.locator("#incident-dialog")).not_to_be_visible()
+        if len(records) > 1:
+            old, current = records[:2]
+            path = f"/api/incidents/{old['incident']['incident_id']}/events"
+            payload = page.request.get(page.evaluate("location.origin") + path).json()
+            page.evaluate("""({path, payload}) => {
+                window.archiveOriginalFetch = window.fetch;
+                window.fetch = (...args) => String(args[0]) === path
+                    ? new Promise(resolve => {
+                        document.body.dataset.archiveEvidenceHeld = 'true';
+                        window.releaseArchiveEvidence = () => resolve(new Response(JSON.stringify(payload), {status: 200}));
+                    })
+                    : window.archiveOriginalFetch(...args);
+            }""", {"path": path, "payload": payload})
+            page.evaluate("id => { showIncident(id); }", old["incident"]["incident_id"])
+            expect(page.locator("body")).to_have_attribute("data-archive-evidence-held", "true")
+            page.evaluate("id => showIncident(id)", current["incident"]["incident_id"])
+            expect(page.locator("#detail-notice")).to_contain_text("Selected evidence fields")
+            page.evaluate("""async () => {
+                window.fetch = window.archiveOriginalFetch; window.releaseArchiveEvidence();
+                delete document.body.dataset.archiveEvidenceHeld;
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }""")
+            expected_ids = [event["event_id"] for event in sorted(current["events"], key=lambda item: (utc(item["timestamp"]), item["event_id"]))]
+            assert page.locator("#incident-timeline [data-event-id]").evaluate_all("items => items.map(el => el.dataset.eventId)") == expected_ids
+            expect(page.locator("#detail-title")).to_have_text(current["incident"]["summary"])
+            page.keyboard.press("Escape")
+        print(f"PASS: retained archive timelines: {len(records)} incidents, {sum(len(item['events']) for item in records)} events; source: {archive_path}")
+    finally:
+        FixtureHandler.archived_incidents = None
+        FixtureHandler.copilot_available = True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1227,6 +1329,9 @@ def main():
         help="Optional directory for desktop and mobile screenshots",
     )
     parser.add_argument("--admin-setup", action="store_true", help="Exercise first-run administrator setup and account sign-in")
+    parser.add_argument("--incident-archive", type=Path,
+                        default=ROOT / "ai-copilot/eval/sprint3_incidents.json",
+                        help="Read-only retained incident/evidence JSON export for timeline checks")
     args = parser.parse_args()
     with (
         tempfile.TemporaryDirectory(prefix="bantis-audit-browser-") as audit_dir,
@@ -1449,6 +1554,7 @@ def create_app():
                 check_unclassified_mapping(page, args.screenshots)
                 check_live_feed(page, args.screenshots)
                 check_audit_log(page, audit_path, args.screenshots)
+                check_archived_timelines(page, args.incident_archive, args.screenshots)
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.locator("#audit-rows tr")).to_have_count(0)
                 expect(page.locator("#login-screen")).to_be_visible()

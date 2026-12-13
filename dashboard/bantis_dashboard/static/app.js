@@ -61,6 +61,11 @@ function time(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Unavailable" : date.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
 }
+function timelineTime(value) {
+  const formatted = time(value);
+  const fraction = typeof value === "string" ? value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})?$/)?.[1] : null;
+  return fraction && formatted !== "Unavailable" ? formatted.replace(" UTC", `.${fraction} UTC`) : formatted;
+}
 function stopSocket() {
   clearTimeout(state.retry);
   state.retry = null;
@@ -274,16 +279,19 @@ async function showIncident(id) {
       }
       $("detail-content").append(overlay);
     }
-    $("detail-content").append(node("h3", "Evidence timeline"));
+    const timeline = node("section"); timeline.id = "incident-timeline";
+    timeline.setAttribute("aria-label", "Evidence timeline");
+    $("detail-content").append(node("h3", "Evidence timeline"), timeline);
     const events = await api(`/api/incidents/${encodeURIComponent(id)}/events`, options);
     if (request !== state.detailRequest || !state.active) return;
     for (const event of events) {
       const entry = node("article", undefined, "evidence-entry");
-      entry.append(node("p", `${time(event.timestamp)} · ${event.source} · ${event.event_type}`),
+      entry.dataset.eventId = event.event_id;
+      entry.append(node("p", `${timelineTime(event.timestamp)} · ${event.source} · ${event.event_type}`),
         node("p", `Event ${event.event_id}`), node("pre", JSON.stringify(event.details, null, 2)));
-      $("detail-content").append(entry);
+      timeline.append(entry);
     }
-    if (!events.length) $("detail-content").append(node("p", "No correlated evidence returned."));
+    if (!events.length) timeline.append(node("p", "No correlated evidence returned."));
     $("detail-notice").textContent = "Selected evidence fields are shown. Raw messages and tool output are omitted.";
   } catch (error) {
     if (request === state.detailRequest && error.name !== "AbortError" && state.active) $("detail-notice").textContent = error.message;
@@ -941,7 +949,11 @@ $("refresh").addEventListener("click", async () => {
   try { renderSnapshot(await api("/api/status")); } catch (error) { if (state.active) $("connection-label").textContent = error.message; }
 });
 $("close-detail").addEventListener("click", () => $("incident-dialog").close());
-$("incident-dialog").addEventListener("close", () => { state.detailRequest++; state.detailController?.abort(); resetInvestigation(); });
+$("incident-dialog").addEventListener("close", () => {
+  // An older close event may arrive after the dialog has reopened.
+  if ($("incident-dialog").open) return;
+  state.detailRequest++; state.detailController?.abort(); resetInvestigation();
+});
 
 function renderLiveSnapshot(snapshot) {
   if (!state.active) return;

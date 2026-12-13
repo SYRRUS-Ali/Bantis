@@ -814,6 +814,12 @@ Responses use no-store caching and a same-origin content security policy.
 
 ## Verify
 
+The browser smoke check also replays the retained Sprint 3 lab incidents through
+both timeline views. Use `--incident-archive /absolute/path/archive.json` to
+check another incident/evidence export. See the
+[timeline validation record](../docs/m9-timeline-validation.md) for scope,
+provenance and the fractional-second display regression.
+
 From the repository root, install test dependencies in your prepared environment:
 
 ```bash

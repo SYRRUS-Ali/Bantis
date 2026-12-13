@@ -194,7 +194,8 @@ function walkthroughEvents(section, data) {
   if (data.gap_possible) section.append(node("p", "The live window may have missed events between polls."));
   for (const event of data.items) {
     const item = node("article", undefined, "evidence-entry");
-    item.append(node("p", `${time(event.timestamp)} · ${event.source} · ${event.event_type}`),
+    item.dataset.eventId = event.event_id;
+    item.append(node("p", `${timelineTime(event.timestamp)} · ${event.source} · ${event.event_type}`),
       node("p", `Event ${event.event_id}`), node("pre", JSON.stringify(event.details, null, 2)));
     section.append(item);
   }
