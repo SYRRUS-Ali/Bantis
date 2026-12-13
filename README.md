@@ -118,7 +118,9 @@ It traces each stage to its owning service or local store and specifies
 identifiers, freshness and independent failure states. The authenticated
 [aggregation API](docs/m9-aggregation-api.md) now composes these sources, including
 an optional server-side Gap Detector coverage read. The demo's exact five
-labels/order remain unconfirmed; the page remains a design proposal.
+labels/order remain unconfirmed. Open an incident and select one of the five
+clickable stages to explore the aggregation; keyboard navigation and manual
+refresh are supported. Existing investigation and review controls remain below.
 
 ## Quick start
 

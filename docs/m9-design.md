@@ -2,8 +2,9 @@
 
 ## Status and demo reference
 
-The read-only aggregation API is implemented; the five-stage page remains a
-design proposal. See the [aggregation API contract](m9-aggregation-api.md).
+The read-only aggregation API and an initial five-stage section in the incident
+dialog are implemented. See the [aggregation API contract and UI guide](m9-aggregation-api.md).
+The exact demo reproduction remains unconfirmed.
 The referenced demo and its exact five labels/order are not available in the
 repository. The sequence below is a **provisional interpretation** of the
 existing product flow, not a claim to reproduce the demo exactly. Replace its
@@ -19,7 +20,7 @@ also records that the agreed presentation references are absent.
 Present one coherent walkthrough using existing backend contracts and the M8
 mapping layer. Reuse the current dashboard session, incident selection, evidence
 rendering and optional-service boundaries. Preserve the existing standalone
-pages; this design proposes a future five-stage presentation of their data.
+pages; the initial five-stage section presents their data in the incident dialog.
 It does not add attacks, correlation rules, response authority or a new scoring
 system. M8 remains described by its [closure handoff](m8-closure.md).
 
@@ -139,9 +140,9 @@ review CLI, not the response-review API.
 
 1. **Demo labels/order are unconfirmed.** Keep the proposed five names provisional;
    reconcile them with the actual reference before freezing navigation.
-2. **The five-stage page remains unimplemented.** Its read aggregation is available
-   at `GET /api/incidents/{incident_id}/walkthrough`; compose this contract in the
-   presentation layer without adding a second backend source of truth.
+2. **The initial UI lives inside the incident dialog.** It reads
+   `GET /api/incidents/{incident_id}/walkthrough` on stage selection and retains
+   existing detailed tools below. A dedicated page is outside the current scope.
 3. **Report coverage requires optional configuration.** The aggregation uses
    `GAP_DETECTOR_API_URL` for its bounded server-side read adapter. Without it,
    incident mappings remain available and report coverage is `unconfigured`.
@@ -173,7 +174,7 @@ Keep M9 small under the [maintenance policy](maintenance-mode.md):
 | Slice | Deliverable | Verification |
 | --- | --- | --- |
 | Reference reconciliation | Record the demo's actual five labels/order and resolve differences from this provisional sequence. | Operator-provided reference is linked; no fabricated review decision. |
-| Read-only shell | Reuse the existing dashboard clients to present stages, selection and independent states. | Mapping/source table matches routes; no mutation requests on load/reconnect. |
+| Read-only shell (implemented) | Five clickable, keyboard-accessible stages inside the incident dialog, using one aggregation read and explicit refresh. | Desktop/mobile browser smoke checks, independent states, stale refresh and late-response protection; no stage-triggered mutations. |
 | Read aggregation and coverage adapter (implemented) | Authenticated five-stage read endpoint with optional server-side report integration. | Session enforcement, bounded reads, independent source failures, null handling and preserved report scope; see the API contract and tests. |
 | Interaction reuse and final checks | Reuse follow-up/review controls only when explicitly chosen; retain audit context. | API contract tests and desktop/mobile browser checks against disposable services. |
 
@@ -185,6 +186,6 @@ successful explicit review separately from read-only navigation; never infer
 execution from approval alone.
 
 Documentation checks can verify this design's route strings and links. They
-do not prove the future shell is implemented. Existing feature tests
+do not replace browser checks of the initial UI. Existing feature tests
 remain in the [dashboard guide](../dashboard/README.md#verify) and
 [M8 validation record](m8-validation.md).

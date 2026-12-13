@@ -15,6 +15,12 @@ step orchestrates Docker Compose and streams live operational logs. Browser
 service-address configuration, emergency stop, and resume remain open.
 Audit log provides read-only access to the local controller event journal.
 The Incidents page includes recorded Copilot analysis and follow-up questions.
+Each incident dialog also offers a five-stage, read-only walkthrough: Live events,
+Incident, Analysis, Response review and Compliance. Select a stage to load the
+aggregation once, switch between stages without another read, or refresh
+explicitly. Arrow keys, Home and End move between stage tabs. Source failures
+stay visible independently, and a failed refresh retains visibly stale data.
+Existing analysis and response action controls remain below the walkthrough.
 Optional response review connects incident proposals to the local controller's
 Approve, Modify, and Dismiss flow. Approval can execute actions under the existing
 controller configuration.

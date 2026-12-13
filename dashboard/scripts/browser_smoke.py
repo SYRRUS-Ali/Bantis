@@ -241,6 +241,96 @@ def check_response_review(page):
     expect(page.locator("#response-notice")).to_contain_text("No pending controller proposals")
 
 
+def check_walkthrough(page, screenshots):
+    page.set_viewport_size({"width": 1440, "height": 1100})
+    tabs = page.locator("#walkthrough-tabs [role=tab]")
+    expect(tabs).to_have_count(5)
+    expect(page.locator("#walkthrough-view")).to_be_visible()
+    expect(page.locator("#walkthrough-notice")).to_contain_text("Select a stage")
+    reads = []
+
+    def record(request):
+        if request.url.endswith("/walkthrough"):
+            reads.append(request.method)
+
+    page.on("request", record)
+    try:
+        tabs.nth(0).click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        expect(page.locator("#walkthrough-content")).to_contain_text("Persisted incident evidence")
+        expect(page.locator("#walkthrough-content")).to_contain_text("malicious-dependency")
+        tabs.nth(1).click()
+        expect(page.locator("#walkthrough-content")).to_contain_text("Detection confidence")
+        tabs.nth(2).click()
+        expect(page.locator("#walkthrough-content")).to_contain_text("Analysis recorded")
+        assert page.locator("#walkthrough-content img").count() == 0
+        assert page.evaluate("window.untrustedExecuted") is None
+        tabs.nth(3).click()
+        expect(page.locator("#walkthrough-content")).to_contain_text("Audit evidence")
+        tabs.nth(4).click()
+        expect(page.locator("#walkthrough-content")).to_contain_text("ID.RA-09")
+        expect(page.locator("#walkthrough-content")).to_contain_text("Not configured")
+        expect(page.locator("#walkthrough-content")).to_contain_text("not an incident score")
+        assert reads == ["GET"]
+        tabs.nth(4).press("Home")
+        expect(tabs.nth(0)).to_be_focused()
+        expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
+        tabs.nth(0).press("ArrowLeft")
+        expect(tabs.nth(4)).to_be_focused()
+        expect(page.locator("#walkthrough-content")).to_have_attribute("aria-labelledby", "stage-compliance")
+        if screenshots:
+            page.locator("#incident-dialog").evaluate("el => el.scrollTop = 0")
+            page.screenshot(path=str(screenshots / "walkthrough-desktop.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        tabs.nth(2).click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+        if screenshots:
+            page.locator("#incident-dialog").evaluate("el => el.scrollTop = 0")
+            page.screenshot(path=str(screenshots / "walkthrough-mobile.png"))
+        page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(status=503, json={"detail": "Fixture source unavailable"}))
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Showing stale stage data")
+        expect(page.locator("#walkthrough-content")).to_contain_text("Analysis recorded")
+        page.unroute("**/api/incidents/*/walkthrough")
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        FixtureHandler.copilot_available = False
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        expect(page.locator("#walkthrough-content")).to_contain_text("Unavailable")
+        tabs.nth(1).click()
+        expect(page.locator("#walkthrough-content")).to_contain_text("Detection confidence")
+        FixtureHandler.copilot_available = True
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        page.set_viewport_size({"width": 1440, "height": 1100})
+        old_data = page.evaluate("walkthrough.data")
+        # Ignore cancellation in this fixture to exercise the late-reply guard.
+        page.evaluate("""payload => {
+            window.walkthroughOriginalFetch = window.fetch;
+            window.fetch = (...args) => String(args[0]).endsWith('/walkthrough')
+                ? new Promise(resolve => { window.releaseWalkthroughRead = () => resolve(new Response(JSON.stringify(payload), {status: 200})); })
+                : window.walkthroughOriginalFetch(...args);
+        }""", old_data)
+        page.locator("#walkthrough-refresh").click()
+        page.wait_for_function("typeof window.releaseWalkthroughRead === 'function'")
+        page.evaluate("showIncident('incident-1')")
+        expect(page.locator("#detail-title")).to_have_text("Fixture incident 1")
+        page.evaluate("""async () => {
+            window.fetch = window.walkthroughOriginalFetch;
+            window.releaseWalkthroughRead();
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }""")
+        assert page.evaluate("walkthrough.data") is None
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Select a stage")
+        page.evaluate("showIncident('incident-0')")
+        expect(page.locator("#detail-content")).to_contain_text("Related NIST CSF")
+        expect(page.locator("#ask-question")).to_be_enabled()
+    finally:
+        page.remove_listener("request", record)
+
+
 def check_incidents(page, screenshots):
     page.get_by_role("link", name="Incidents", exact=True).click()
     expect(page.locator('[data-page="incidents"]')).to_have_attribute(
@@ -267,6 +357,7 @@ def check_incidents(page, screenshots):
     )
     expect(page.locator("#ask-question")).to_be_enabled()
     assert page.locator("#analysis-panel img").count() == 0
+    check_walkthrough(page, screenshots)
     check_response_review(page)
     page.locator("#question").fill("Why review this evidence?")
     page.locator("#ask-question").click()
@@ -316,6 +407,8 @@ def check_incidents(page, screenshots):
             path=str(screenshots / "incident-analysis-mobile.png"), full_page=True
         )
     page.keyboard.press("Escape")
+    expect(page.locator("#walkthrough-view")).to_be_hidden()
+    expect(page.locator("#walkthrough-content")).to_be_empty()
     expect(page.locator("#incident-rows tr")).to_have_count(1)
     expect(page.locator("#severity")).to_have_value("high")
     page.locator("#incident-rows .incident-link").click()
@@ -864,6 +957,7 @@ def main():
             "DASHBOARD_AUDIT_PATH": str(audit_path),
             "COPILOT_API_URL": f"http://127.0.0.1:{upstream.server_port}",
             "COPILOT_API_TOKEN": "browser-fixture-copilot-token",
+            "GAP_DETECTOR_API_URL": "",
         }
         seed_response_queue(args.python, Path(response_dir), environment)
         factory = "bantis_dashboard.main:create_app"
@@ -1059,6 +1153,8 @@ def create_app():
                 expect(page.locator("#login-screen")).to_be_visible()
                 expect(page.locator("#incident-rows tr")).to_have_count(0)
                 expect(page.locator("#live-rows tr")).to_have_count(0)
+                expect(page.locator("#walkthrough-view")).to_be_hidden()
+                expect(page.locator("#walkthrough-content")).to_be_empty()
                 if args.admin_setup:
                     expect(page.locator("#admin-fields")).to_be_visible()
                     expect(page.locator("#admin-password")).to_have_value("")
@@ -1066,7 +1162,7 @@ def create_app():
                 assert not errors, errors
                 browser.close()
                 print(
-                    f"PASS: {'administrator wizard, permissions, encrypted storage, AI provider, optional Telegram, orchestration, live service logs, and sign-in, ' if args.admin_setup else ''}dashboard, Response review (Approve/Modify/Dismiss), Audit log, Incidents analysis and follow-ups, and Live feed, arrivals, filters, pause/resume, clear, bounded history, gaps, stale data, reconnect, desktop/mobile, text rendering, and logout"
+                    f"PASS: {'administrator wizard, permissions, encrypted storage, AI provider, optional Telegram, orchestration, live service logs, and sign-in, ' if args.admin_setup else ''}dashboard, five-stage walkthrough, Response review (Approve/Modify/Dismiss), Audit log, Incidents analysis and follow-ups, and Live feed, arrivals, filters, pause/resume, clear, bounded history, gaps, stale data, reconnect, desktop/mobile, text rendering, and logout"
                 )
         finally:
             process.terminate()

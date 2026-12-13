@@ -6,6 +6,7 @@
   <meta name="description" content="Bantis security operations dashboard">
   <title>Bantis · Security overview</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/walkthrough.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -261,6 +262,19 @@
     <div class="detail-heading"><p id="detail-kind" class="eyebrow">INCIDENT INVESTIGATION</p><button id="close-detail" class="secondary">Close ×</button></div>
     <h2 id="detail-title">Incident detail</h2>
     <p id="detail-notice" role="status" aria-live="polite"></p>
+    <section id="walkthrough-view" class="analysis-panel" aria-labelledby="walkthrough-title" hidden>
+      <div class="detail-heading"><div><p class="eyebrow">INCIDENT WALKTHROUGH</p><h3 id="walkthrough-title">Explore the evidence in five stages</h3></div><button id="walkthrough-refresh" class="secondary" type="button">Refresh stages</button></div>
+      <p class="fine-print">Read-only evidence views. Stages are independent, not execution steps. Detailed investigation and action controls remain below.</p>
+      <div id="walkthrough-tabs" class="walkthrough-tabs" role="tablist" aria-label="Incident evidence stages">
+        <button id="stage-events" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="true" tabindex="0" data-stage="events">1. Live events</button>
+        <button id="stage-incident" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="incident">2. Incident</button>
+        <button id="stage-analysis" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="analysis">3. Analysis</button>
+        <button id="stage-response" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="response">4. Response review</button>
+        <button id="stage-compliance" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="compliance">5. Compliance</button>
+      </div>
+      <p id="walkthrough-notice" role="status" aria-live="polite"></p>
+      <div id="walkthrough-content" role="tabpanel" aria-labelledby="stage-events" tabindex="0"></div>
+    </section>
     <div class="investigation-grid">
       <section id="detail-content" aria-label="Incident facts and evidence"></section>
       <section id="analysis-panel" class="analysis-panel" aria-labelledby="analysis-title" hidden>

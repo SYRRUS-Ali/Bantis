@@ -34,6 +34,7 @@ const investigation = { id: null, request: 0, controller: null, canAsk: false, a
 const reviewState = { request: 0, busy: false };
 
 function resetInvestigation() {
+  resetWalkthrough();
   reviewState.request++; reviewState.busy = false;
   $("response-panel").hidden = true;
   $("response-proposals").replaceChildren(); $("response-notice").textContent = "";
@@ -234,6 +235,7 @@ async function showIncident(id) {
   $("detail-kind").textContent = "INCIDENT INVESTIGATION";
   $("detail-notice").textContent = "Loading incident and evidence…";
   if (!$("incident-dialog").open) $("incident-dialog").showModal();
+  openWalkthrough(id);
   try {
     const incident = await api(`/api/incidents/${encodeURIComponent(id)}`, options);
     if (request !== state.detailRequest || !state.active) return;

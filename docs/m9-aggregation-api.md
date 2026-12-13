@@ -4,7 +4,29 @@
 stages in one authenticated, read-only dashboard response. It reuses the current
 session cookie and returns `Cache-Control: no-store`. The [design](m9-design.md)
 retains provisional demo labels; this API implements data composition, not a
-new page or a durable stage lifecycle.
+durable stage lifecycle. An initial clickable UI is available in the incident
+dialog without adding a new page route.
+
+## Using the five-stage UI
+
+Open Overview or Incidents, then select an incident. Its dialog contains five
+tabs: **Live events**, **Incident**, **Analysis**, **Response review** and
+**Compliance**. Select any tab to load the aggregation. The other tabs reuse
+that response; **Refresh stages** explicitly reloads it. Arrow keys wrap between
+tabs; Home and End select the first and last tabs. Tab moves into the panel.
+
+Each source displays its availability and read time. Source timestamps remain
+separate from the saved report's observation time. A failed refresh retains
+the previous data with a visible stale notice. Closing the dialog, changing
+incident or signing out clears the walkthrough and invalidates pending reads.
+An old reply cannot replace the newly selected incident's content.
+
+The existing detailed evidence, analysis conversation and manual response
+controls remain below. Stage selection only reads evidence; sending questions
+and reviewing proposals still require those explicit controls. The response
+stage links to Audit log for filtering and pagination. Optional ISO references
+remain collapsed, and compliance displays report-wide scope and Unclassified
+mapping states explicitly.
 
 ## Response contract
 
@@ -95,11 +117,14 @@ the ID with an existing incident:
 http://127.0.0.1:8200/api/incidents/INCIDENT_ID/walkthrough
 ```
 
-The endpoint returns JSON; no new UI page has been added. Verify locally with:
+The endpoint returns JSON; the incident dialog renders its five-stage view.
+Verify locally with:
 
 ```bash
 range/.venv/bin/python -m pytest dashboard/tests/test_walkthrough.py -q
 range/.venv/bin/python -m pytest dashboard/tests -q
+node --check dashboard/bantis_dashboard/static/walkthrough.js
+python3 dashboard/scripts/browser_smoke.py --python "$PWD/range/.venv/bin/python" --screenshots /tmp/bantis-m9-preview
 ```
 
 Contract tests cover authentication, exact event membership, evidence redaction,
@@ -107,3 +132,8 @@ missing IDs, retained stale data, recorded-analysis states, optional-service
 isolation, concurrent reads, malformed/oversized coverage, timeout/redirect
 handling, Unclassified mappings and server-side URL configuration. They use
 disposable/mock sources and do not call providers or execute responses.
+The browser smoke script requires Playwright and its Chromium browser. Its
+walkthrough checks cover all five tabs, one-read reuse, keyboard focus, mobile
+overflow, text rendering, failed refresh/recovery, late responses and cleanup.
+The script also exercises the existing review controls against disposable
+fixtures; it does not use production response services.

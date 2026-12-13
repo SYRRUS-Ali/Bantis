@@ -749,6 +749,17 @@ textarea { width: 100%; resize: vertical; border: 1px solid #b6c3bf; border-radi
 textarea:focus-visible { outline: 3px solid #2f7c91; outline-offset: 3px; }
 @media(max-width:900px) { .investigating .investigation-grid { grid-template-columns: minmax(0, 1fr); } }
 dialog { overflow-wrap: anywhere; }
+#walkthrough-view { margin-bottom: 28px; }
+.walkthrough-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.walkthrough-tabs button { flex: 1 1 140px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.walkthrough-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.walkthrough-tabs button:focus-visible, #walkthrough-content:focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
+.walkthrough-source { margin: 18px 0; padding-top: 8px; border-top: 1px solid var(--line); min-width: 0; }
+#walkthrough-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media(max-width:760px) {
+  #walkthrough-view { padding: 14px; }
+  .walkthrough-tabs button { flex-basis: 100px; min-height: 44px; font-size: .85rem; }
+}
 .investigation-grid > * { min-width: 0; }
 #audit-rows td { max-width: 300px; overflow-wrap: anywhere; }
 #audit-rows td:last-child { white-space: normal; }
