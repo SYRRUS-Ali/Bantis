@@ -122,7 +122,9 @@ labels/order remain unconfirmed. Open an incident and select one of the five
 clickable stages to explore the aggregation; keyboard navigation and manual
 refresh are supported. Each stage has Description, Evidence and Code tabs;
 descriptions use the loaded incident/source data, while Code shows bounded local
-source excerpts with paths, line ranges and file hashes. Existing investigation
+source excerpts with paths, line ranges and file hashes. An M8 mapping button
+on every stage adds the incident's CSF/ISO context and separate report coverage
+without changing the selected content tab. Existing investigation
 and review controls remain below.
 
 ## Quick start

@@ -6,7 +6,7 @@ const analysisStatusLabels = Object.freeze({
 });
 
 const walkthrough = { id: null, stage: "events", view: "description", data: null, request: 0, controller: null, busy: false,
-  notice: "", code: {}, codeRequest: 0, codeController: null, codeBusy: false };
+  notice: "", code: {}, codeRequest: 0, codeController: null, codeBusy: false, m8Open: false };
 
 function cancelWalkthroughCode() {
   walkthrough.codeRequest++; walkthrough.codeController?.abort(); walkthrough.codeBusy = false;
@@ -17,14 +17,23 @@ function walkthroughRefreshState() {
   $("walkthrough-refresh").disabled = walkthrough.view === "code" ? walkthrough.codeBusy : walkthrough.busy;
   if ($("walkthrough-refresh").disabled) $("walkthrough-content").setAttribute("aria-busy", "true");
   else $("walkthrough-content").removeAttribute("aria-busy");
+  $("walkthrough-m8-refresh").disabled = walkthrough.busy;
+  $("walkthrough-m8").setAttribute("aria-busy", String(walkthrough.busy));
 }
 
 function walkthroughNotice(message) {
   walkthrough.notice = message;
   if (walkthrough.view !== "code") $("walkthrough-notice").textContent = message;
+  $("walkthrough-m8-notice").textContent = message;
 }
 
 function resetWalkthrough() {
+  walkthrough.m8Open = false;
+  $("walkthrough-m8").hidden = true;
+  $("walkthrough-m8").removeAttribute("aria-busy");
+  $("walkthrough-m8-toggle").setAttribute("aria-expanded", "false");
+  $("walkthrough-m8-body").replaceChildren(); $("walkthrough-m8-notice").textContent = "";
+  $("walkthrough-m8-stage").textContent = ""; $("walkthrough-m8-refresh").disabled = false;
   cancelWalkthroughCode(); walkthrough.code = {}; walkthrough.notice = "";
   walkthrough.request++;
   walkthrough.controller?.abort();
@@ -61,6 +70,7 @@ function selectWalkthroughView(view, load = true) {
 function selectWalkthroughStage(stage, load = true) {
   if (stage !== walkthrough.stage) cancelWalkthroughCode();
   walkthrough.stage = stage;
+  $("walkthrough-m8-stage").textContent = `${$("stage-" + stage).textContent} · Incident ${walkthrough.id}`;
   for (const tab of document.querySelectorAll("#walkthrough-tabs [role=tab]")) {
     const selected = tab.dataset.stage === stage;
     tab.setAttribute("aria-selected", String(selected)); tab.tabIndex = selected ? 0 : -1;
@@ -85,6 +95,7 @@ async function loadWalkthrough() {
     if (!current()) return;
     if (data.incident_id !== id || data.schema_version !== 1 || !data.stages) throw new Error("Unexpected walkthrough response.");
     walkthrough.data = data;
+    renderWalkthroughM8();
     walkthroughNotice(`Loaded ${time(data.observed_at)}. Each source retains its own observation time.`);
     renderWalkthrough();
   } catch (error) {
@@ -95,6 +106,25 @@ async function loadWalkthrough() {
       walkthrough.busy = false; walkthroughRefreshState();
     }
   }
+}
+
+function toggleWalkthroughM8() {
+  walkthrough.m8Open = !walkthrough.m8Open;
+  $("walkthrough-m8").hidden = !walkthrough.m8Open;
+  $("walkthrough-m8-toggle").setAttribute("aria-expanded", String(walkthrough.m8Open));
+  if (!walkthrough.m8Open) return;
+  renderWalkthroughM8();
+  if (!walkthrough.data && !walkthrough.busy) loadWalkthrough();
+}
+
+function renderWalkthroughM8() {
+  if (!walkthrough.m8Open) return;
+  const content = $("walkthrough-m8-body"); content.replaceChildren();
+  if (!walkthrough.data) {
+    content.append(node("p", "No M8 mapping data loaded. Refresh M8 mapping to retry if the incident source is unavailable."));
+    return;
+  }
+  renderWalkthroughCompliance(content, walkthrough.data.stages.compliance);
 }
 
 async function loadWalkthroughCode(force = false) {
@@ -242,6 +272,30 @@ function renderWalkthroughDescription(content, stages) {
   }
 }
 
+function renderWalkthroughCompliance(content, compliance) {
+  content.append(walkthroughSource("Incident mapping", compliance.mapping, (section, data) => {
+    for (const control of data.nist_csf_controls) {
+      const entry = node("article", undefined, "evidence-entry");
+      entry.append(node("h4", `${control.mitre_technique} → ${control.csf_subcategory || "Unclassified"}`),
+        node("p", control.outcome_summary), node("p", control.rationale),
+        node("p", `Mapping scope: ${control.scope}. ${control.limitation}`));
+      section.append(entry);
+    }
+    if (!data.nist_csf_controls.length) section.append(node("p", "Unclassified: no mapped outcome."));
+    if (data.unmapped_mitre_techniques.length) section.append(node("p", `Unclassified techniques: ${data.unmapped_mitre_techniques.join(", ")}`));
+    if (data.iso27001_controls.length) {
+      const overlay = node("details"); overlay.append(node("summary", "Optional ISO 27001 references"));
+      for (const control of data.iso27001_controls) overlay.append(node("p", `${control.csf_subcategory} → ${control.annex_a_control}: ${control.title}`), node("p", control.rationale));
+      section.append(overlay);
+    }
+  }));
+  content.append(walkthroughSource("Saved report coverage", compliance.coverage, (section, data) => {
+    section.append(node("p", data.coverage_percentage === null ? "Coverage unavailable: mapping incomplete or no mapped outcomes." : `${data.coverage_percentage}% mapped detection coverage (${data.covered_controls}/${data.total_controls} outcomes)`),
+      node("p", `Report observed ${time(data.observed_at)}`), node("p", data.limitation));
+  }));
+  content.append(node("p", "Mappings are project-authored relationships. Report coverage is exercise-wide, not an incident score or proof of compliance."));
+}
+
 function renderWalkthrough() {
   const content = $("walkthrough-body"); content.replaceChildren();
   if (walkthrough.view === "code") { renderWalkthroughCode(content); return; }
@@ -291,26 +345,14 @@ function renderWalkthrough() {
       });
       break;
     case "compliance":
-      source("Incident mapping", stages.compliance.mapping, (section, data) => {
-        for (const control of data.nist_csf_controls) section.append(node("p", `${control.mitre_technique} → ${control.csf_subcategory || "Unclassified"}: ${control.outcome_summary}`));
-        if (!data.nist_csf_controls.length) section.append(node("p", "Unclassified: no mapped outcome."));
-        if (data.unmapped_mitre_techniques.length) section.append(node("p", `Unclassified techniques: ${data.unmapped_mitre_techniques.join(", ")}`));
-        if (data.iso27001_controls.length) {
-          const overlay = node("details"); overlay.append(node("summary", "Optional ISO 27001 references"));
-          for (const control of data.iso27001_controls) overlay.append(node("p", `${control.csf_subcategory} → ${control.annex_a_control}: ${control.title}`));
-          section.append(overlay);
-        }
-      });
-      source("Saved report coverage", stages.compliance.coverage, (section, data) => {
-        section.append(node("p", data.coverage_percentage === null ? "Coverage unavailable: mapping incomplete or no mapped outcomes." : `${data.coverage_percentage}% mapped detection coverage (${data.covered_controls}/${data.total_controls} outcomes)`),
-          node("p", `Report observed ${time(data.observed_at)}`), node("p", data.limitation));
-      });
-      content.append(node("p", "Mappings are project-authored relationships. Report coverage is exercise-wide, not an incident score or proof of compliance."));
+      renderWalkthroughCompliance(content, stages.compliance);
       break;
   }
 }
 
 document.getElementById("walkthrough-refresh").addEventListener("click", () => walkthrough.view === "code" ? loadWalkthroughCode(true) : loadWalkthrough());
+document.getElementById("walkthrough-m8-toggle").addEventListener("click", toggleWalkthroughM8);
+document.getElementById("walkthrough-m8-refresh").addEventListener("click", loadWalkthrough);
 function bindWalkthroughTabs(selector, key, select) {
   const tabs = [...document.querySelectorAll(selector)];
   for (const tab of tabs) {

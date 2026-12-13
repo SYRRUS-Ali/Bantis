@@ -29,6 +29,10 @@ selected stage, with source paths, symbols, line ranges and file hashes.
 Refresh code rereads the selected stage. Missing source files are reported
 explicitly; excerpts are references, not execution traces. See the
 [source API contract](../docs/m9-aggregation-api.md#code-tab-and-source-api).
+An M8 mapping button on every stage opens the selected incident's CSF mapping,
+optional ISO references and separate report coverage without replacing its
+content tab. It reuses the aggregation and offers its own explicit refresh,
+including from Code. See the [M8 layer guide](../docs/m9-aggregation-api.md#m8-mapping-layer).
 Existing analysis and response action controls remain below the walkthrough.
 Optional response review connects incident proposals to the local controller's
 Approve, Modify, and Dismiss flow. Approval can execute actions under the existing

@@ -381,11 +381,15 @@ def check_walkthrough_code(page, tabs, screenshots):
             assert page.locator("#walkthrough-body pre code").count() == (2 if index == 4 else 1)
         assert len(requests) == 5 and all(item.method == "GET" for item in requests)
         assert page.evaluate("walkthrough.data") is None
+        page.locator("#walkthrough-m8-toggle").click()
+        expect(page.locator("#walkthrough-m8-body")).to_contain_text("ID.RA-09")
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Source read")
+        page.locator("#walkthrough-m8-toggle").click()
         tabs.nth(0).click()
         expect(page.locator("#walkthrough-body h4")).to_have_text("ingest_event")
         assert len(requests) == 5
         page.locator("#walkthrough-code-tab").press("Home")
-        # Home selects Description and loads its first aggregation response.
+        # Description reuses the response already loaded by the M8 layer.
         expect(page.locator("#walkthrough-description-tab")).to_be_focused()
         expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
         page.locator("#walkthrough-description-tab").press("End")
@@ -444,6 +448,93 @@ def check_walkthrough_code(page, tabs, screenshots):
         page.remove_listener("request", record)
 
 
+def check_walkthrough_m8(page, tabs, screenshots):
+    toggle = page.locator("#walkthrough-m8-toggle")
+    layer = page.locator("#walkthrough-m8")
+    body = page.locator("#walkthrough-m8-body")
+    reads = []
+
+    def record(request):
+        if request.url.endswith("/walkthrough"):
+            reads.append(request.method)
+
+    page.on("request", record)
+    try:
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        for index in range(5):
+            tabs.nth(index).click()
+            expect(layer).to_be_visible()
+            expect(page.locator("#walkthrough-m8-stage")).to_contain_text(tabs.nth(index).inner_text())
+            expect(body).to_contain_text("T1195.001 → ID.RA-09")
+            expect(body).to_contain_text("Mapping scope: emitted")
+            expect(body).to_contain_text("Not configured")
+        assert reads == []
+        iso = body.locator("details")
+        assert not iso.evaluate("el => el.open")
+        iso.locator("summary").click()
+        expect(iso).to_contain_text("A.5.21")
+        tabs.nth(1).click()
+        assert iso.evaluate("el => el.open")
+        iso.locator("summary").click()
+        page.locator("#walkthrough-code-tab").click()
+        expect(page.locator("#walkthrough-body h4")).to_have_text("correlate")
+        toggle.focus()
+        toggle.press("Space")
+        expect(layer).to_be_hidden()
+        toggle.press("Enter")
+        expect(layer).to_be_visible()
+        assert reads == []
+        page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(status=503, json={"detail": "Fixture M8 refresh failure"}))
+        page.locator("#walkthrough-m8-refresh").click()
+        expect(page.locator("#walkthrough-m8-notice")).to_contain_text("Showing stale stage data")
+        expect(body).to_contain_text("ID.RA-09")
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Source read")
+        page.unroute("**/api/incidents/*/walkthrough")
+        page.locator("#walkthrough-m8-refresh").click()
+        expect(page.locator("#walkthrough-m8-notice")).to_contain_text("Loaded")
+        if screenshots:
+            layer.scroll_into_view_if_needed()
+            page.screenshot(path=str(screenshots / "m8-layer-desktop.png"))
+        page.set_viewport_size({"width": 320, "height": 640})
+        assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+        if screenshots:
+            body.scroll_into_view_if_needed()
+            page.screenshot(path=str(screenshots / "m8-layer-mobile.png"))
+        page.set_viewport_size({"width": 1440, "height": 1100})
+        FixtureHandler.incident_techniques = ["T0000"]
+        try:
+            page.locator("#walkthrough-m8-refresh").click()
+            expect(body).to_contain_text("Unclassified techniques: T0000")
+            expect(body.locator("details")).to_have_count(0)
+        finally:
+            FixtureHandler.incident_techniques = ["T1195.001"]
+        payload = page.request.get(page.evaluate("location.origin") + "/api/incidents/incident-0/walkthrough").json()
+        for percentage, expected in [(None, "Coverage unavailable"), (0, "0% mapped detection coverage")]:
+            payload["stages"]["compliance"]["coverage"].update(status="available", error=None, data={
+                "coverage_percentage": percentage, "covered_controls": 0, "total_controls": 3,
+                "observed_at": "2026-12-13T08:00:00Z", "limitation": "Fixture exercise-wide report.",
+            })
+            page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(json=payload))
+            page.locator("#walkthrough-m8-refresh").click()
+            expect(body).to_contain_text(expected)
+            expect(body).to_contain_text("not an incident score")
+            page.unroute("**/api/incidents/*/walkthrough")
+        payload["stages"]["compliance"]["mapping"]["data"]["nist_csf_controls"][0]["outcome_summary"] = '<img src=x onerror="window.untrustedExecuted=true"> literal mapping text'
+        page.route("**/api/incidents/*/walkthrough", lambda route: route.fulfill(json=payload))
+        page.locator("#walkthrough-m8-refresh").click()
+        expect(body).to_contain_text("literal mapping text")
+        assert body.locator("img").count() == 0 and page.evaluate("window.untrustedExecuted") is None
+        page.unroute("**/api/incidents/*/walkthrough")
+        page.locator("#walkthrough-m8-refresh").click()
+        expect(body).to_contain_text("Not configured")
+        toggle.click()
+        page.locator("#walkthrough-evidence-tab").click()
+    finally:
+        page.remove_listener("request", record)
+
+
 def check_walkthrough(page, screenshots):
     page.set_viewport_size({"width": 1440, "height": 1100})
     tabs = page.locator("#walkthrough-tabs [role=tab]")
@@ -478,6 +569,7 @@ def check_walkthrough(page, screenshots):
         expect(page.locator("#walkthrough-content")).to_contain_text("Not configured")
         expect(page.locator("#walkthrough-content")).to_contain_text("not an incident score")
         assert reads == ["GET"]
+        check_walkthrough_m8(page, tabs, screenshots)
         check_description_refresh(page, tabs)
         tabs.nth(4).press("Home")
         expect(tabs.nth(0)).to_be_focused()
@@ -1365,6 +1457,9 @@ def create_app():
                 expect(page.locator("#walkthrough-view")).to_be_hidden()
                 expect(page.locator("#walkthrough-body")).to_be_empty()
                 assert page.evaluate("Object.keys(walkthrough.code).length") == 0
+                expect(page.locator("#walkthrough-m8")).to_be_hidden()
+                expect(page.locator("#walkthrough-m8-body")).to_be_empty()
+                expect(page.locator("#walkthrough-m8-toggle")).to_have_attribute("aria-expanded", "false")
                 if args.admin_setup:
                     expect(page.locator("#admin-fields")).to_be_visible()
                     expect(page.locator("#admin-password")).to_have_value("")

@@ -37,6 +37,36 @@ Evidence. Refresh updates both views; a failed refresh keeps the stale-data
 notice. Source text is inserted as text, never interpreted as HTML. Descriptions
 do not call a provider, generate substitute evidence or add a lifecycle score.
 
+## M8 mapping layer
+
+Every stage exposes an **M8 mapping** disclosure button. It opens an additional
+layer without replacing Description, Evidence or Code. The layer identifies the
+current stage and incident and remains open when switching stages. Its mappings
+describe the incident's MITRE techniques across the walkthrough; they do not
+assign new CSF controls to a presentation stage.
+
+The layer reuses `stages.compliance` from the authenticated aggregation response:
+CSF relationships, outcome summaries, rationales, mapping scope/limitations,
+Unclassified techniques, collapsed optional ISO references and separately scoped
+saved-report coverage. It shares its renderer with Compliance → Evidence;
+neither view maintains a second mapping table or calculates another score.
+
+Opening it loads the aggregation only if no response has been loaded yet. This
+also works from Code, which otherwise loads source separately. Switching stages
+or opening/closing the layer reuses the loaded response. **Refresh M8 mapping**
+explicitly reloads the aggregation and updates the evidence-backed views without
+refetching source code or changing the selected content tab.
+
+M8 has its own loading/refresh notice. A failed refresh keeps the previous
+mapping with a stale warning, including while Code is selected; missing report
+configuration does not hide incident mappings. Unclassified/null states and a
+valid 0% remain distinct. Coverage is exercise-wide detection evidence, not an
+incident score, control-effectiveness assessment or certification claim.
+
+The disclosure supports native Enter/Space keyboard activation. It clears and
+closes with the incident dialog, a new incident selection or sign-out. No new
+endpoint, configuration, provider call or response action is introduced.
+
 ## Code tab and source API
 
 `GET /api/walkthrough/code/{stage}` requires the existing dashboard session and
@@ -211,6 +241,9 @@ authentication, fixed path selection, bounded/truncated reads, missing sources,
 symlink rejection and independent excerpt failures. Browser checks cover all
 five source views, caching, refresh/recovery, missing excerpts, safe text
 rendering, late replies and narrow-screen overflow.
+M8 layer checks cover all five stages, lazy loading from Code, shared-response
+reuse, keyboard disclosure, preserved ISO expansion, independent stale notices,
+Unclassified mappings, null/0% coverage, safe text rendering and mobile overflow.
 Display regression checks also verify that multiline recorded analysis retains
 its formatting in both content views and that Close remains visible when a
 long incident dialog is scrolled to the bottom at a 320-pixel viewport width.

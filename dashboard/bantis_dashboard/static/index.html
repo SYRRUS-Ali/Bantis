@@ -273,6 +273,13 @@
         <button id="stage-compliance" type="button" role="tab" aria-controls="walkthrough-content" aria-selected="false" tabindex="-1" data-stage="compliance">5. Compliance</button>
       </div>
       <p id="walkthrough-notice" role="status" aria-live="polite"></p>
+      <p><button id="walkthrough-m8-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="walkthrough-m8">M8 mapping</button></p>
+      <section id="walkthrough-m8" class="walkthrough-m8" aria-labelledby="walkthrough-m8-title" hidden>
+        <div class="detail-heading"><div><h4 id="walkthrough-m8-title">M8 mapping</h4><p id="walkthrough-m8-stage" class="fine-print"></p></div><button id="walkthrough-m8-refresh" type="button" class="secondary">Refresh M8 mapping</button></div>
+        <p>These relationships describe the selected incident across all stages; they do not assign additional controls to the stage itself.</p>
+        <p id="walkthrough-m8-notice" role="status" aria-live="polite"></p>
+        <div id="walkthrough-m8-body"></div>
+      </section>
       <div id="walkthrough-content" role="tabpanel" aria-labelledby="stage-events" tabindex="0">
         <div id="walkthrough-view-tabs" class="walkthrough-tabs walkthrough-views" role="tablist" aria-label="Stage content">
           <button id="walkthrough-description-tab" type="button" role="tab" aria-controls="walkthrough-body" aria-selected="true" tabindex="0" data-view="description">Description</button>
