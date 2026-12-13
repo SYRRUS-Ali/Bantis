@@ -158,5 +158,8 @@ overflow, text rendering, failed refresh/recovery, late responses and cleanup.
 Description checks additionally cover all five narratives, content-tab keyboard
 controls, refreshed analysis status/mappings, Unclassified techniques and the
 distinction between null coverage and 0%.
+Display regression checks also verify that multiline recorded analysis retains
+its formatting in both content views and that Close remains visible when a
+long incident dialog is scrolled to the bottom at a 320-pixel viewport width.
 The script also exercises the existing review controls against disposable
 fixtures; it does not use production response services.

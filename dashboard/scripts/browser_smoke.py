@@ -30,6 +30,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
     live_events: ClassVar[list] = []
     analysis_state = "analyzed"
     copilot_available = True
+    analysis_reasoning = '<img src=x onerror="window.untrustedExecuted=true"> Correlated evidence supports review.\n\nEvidence reviewed:\n- Dependency source\n- Incident event IDs'
     questions: ClassVar[list] = []
 
     def log_message(self, *_args):
@@ -66,7 +67,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
                     "note": None,
                     "analysis": {
                         "incident_id": incident_id,
-                        "reasoning": '<img src=x onerror="window.untrustedExecuted=true"> Correlated evidence supports review.',
+                        "reasoning": self.analysis_reasoning,
                         "confidence": 0.7,
                         "model": "fixture-model",
                         "generated_at": "2026-11-09T09:00:00Z",
@@ -241,6 +242,55 @@ def check_response_review(page):
     expect(page.locator("#response-notice")).to_contain_text("No pending controller proposals")
 
 
+def check_incident_display(page, tabs, screenshots):
+    issues = []
+    def preserves_lines(element):
+        return element.evaluate("""el => {
+            const text = el.firstChild;
+            const labels = ['Correlated evidence', 'Evidence reviewed:', '- Dependency source', '- Incident event IDs'];
+            const positions = labels.map(label => {
+                const start = text.textContent.indexOf(label);
+                const range = document.createRange();
+                range.setStart(text, start); range.setEnd(text, start + label.length);
+                return range.getBoundingClientRect().top;
+            });
+            return positions.every((top, index) => index === 0 || top > positions[index - 1]);
+        }""")
+
+    tabs.nth(2).click()
+    reasoning = page.locator("#walkthrough-body p").filter(has_text="Correlated evidence supports review")
+    if not preserves_lines(reasoning):
+        issues.append("Recorded analysis line breaks collapse in Description")
+    page.locator("#walkthrough-evidence-tab").click()
+    reasoning = page.locator("#walkthrough-body p").filter(has_text="Correlated evidence supports review")
+    if not preserves_lines(reasoning):
+        issues.append("Recorded analysis line breaks collapse in Evidence")
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.locator("#incident-dialog").evaluate("el => el.scrollTop = el.scrollHeight")
+    dialog = page.locator("#incident-dialog").bounding_box()
+    close = page.locator("#close-detail").bounding_box()
+    if close["y"] < dialog["y"] or close["y"] + close["height"] > dialog["y"] + dialog["height"]:
+        issues.append("Close control scrolls out of the mobile incident dialog")
+    if not page.locator("#close-detail").evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }"""):
+        issues.append("Close control is obscured after scrolling")
+    if page.locator("#close-detail").evaluate("""el => {
+        const range = document.createRange(); range.selectNodeContents(el);
+        return range.getClientRects().length;
+    }""") != 1:
+        issues.append("Close label wraps on the narrow mobile viewport")
+    assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+    if screenshots:
+        page.screenshot(path=str(screenshots / "incident-scroll-mobile.png"))
+    page.set_viewport_size({"width": 1440, "height": 1100})
+    page.locator("#incident-dialog").evaluate("el => el.scrollTop = 0")
+    page.locator("#walkthrough-description-tab").click()
+    tabs.nth(0).click()
+    assert not issues, "; ".join(issues)
+
+
 def check_walkthrough_descriptions(page, tabs):
     description = page.locator("#walkthrough-description-tab")
     evidence = page.locator("#walkthrough-evidence-tab")
@@ -326,6 +376,7 @@ def check_walkthrough(page, screenshots):
     try:
         tabs.nth(0).click()
         expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        check_incident_display(page, tabs, screenshots)
         check_walkthrough_descriptions(page, tabs)
         expect(page.locator("#walkthrough-content")).to_contain_text("Persisted incident evidence")
         expect(page.locator("#walkthrough-content")).to_contain_text("malicious-dependency")

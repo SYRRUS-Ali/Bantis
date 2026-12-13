@@ -132,11 +132,11 @@ function renderWalkthroughDescription(content, stages) {
       source("Recorded analysis", stages.analysis.record, (section, record) => {
         const labels = { not_recorded: "No analysis is recorded", skipped: "Recorded analysis was skipped", failed: "Recorded analysis failed", analyzed: "Analysis is recorded" };
         section.append(node("p", `${labels[record.status] || record.status} for incident ${walkthrough.id}${record.recorded_at ? ` at ${time(record.recorded_at)}` : ""}.`));
-        if (record.note) section.append(node("p", record.note));
+        if (record.note) section.append(node("p", record.note, "analysis-text"));
         if (record.analysis) {
-          section.append(node("p", record.analysis.reasoning),
+          section.append(node("p", record.analysis.reasoning, "analysis-text"),
             node("p", `The recorded model ${record.analysis.model} reported ${Math.round(record.analysis.confidence * 100)}% AI confidence, separate from detection confidence.`),
-            node("p", `Recorded recommendation (${record.analysis.proposed_action.type}): ${record.analysis.proposed_action.description}`));
+            node("p", `Recorded recommendation (${record.analysis.proposed_action.type}): ${record.analysis.proposed_action.description}`, "analysis-text"));
         }
         section.append(node("p", "Reading this record does not generate new analysis or execute a recommendation."));
       });
@@ -199,10 +199,10 @@ function renderWalkthrough() {
         const labels = { not_recorded: "No analysis recorded", skipped: "Analysis skipped", failed: "Stored analysis failed", analyzed: "Analysis recorded" };
         section.append(node("p", labels[record.status] || record.status));
         if (record.recorded_at) section.append(node("p", `Recorded ${time(record.recorded_at)}`));
-        if (record.note) section.append(node("p", record.note));
-        if (record.analysis) section.append(node("p", record.analysis.reasoning),
+        if (record.note) section.append(node("p", record.note, "analysis-text"));
+        if (record.analysis) section.append(node("p", record.analysis.reasoning, "analysis-text"),
           node("p", `AI confidence: ${Math.round(record.analysis.confidence * 100)}% · separate from detection confidence`),
-          node("p", record.analysis.proposed_action.description));
+          node("p", record.analysis.proposed_action.description, "analysis-text"));
       });
       source("Recorded questions", stages.analysis.questions, (section, records) => section.append(node("p", `${records.length} recorded replies. Use the analysis tools below for the conversation and explicit follow-up questions.`)));
       break;

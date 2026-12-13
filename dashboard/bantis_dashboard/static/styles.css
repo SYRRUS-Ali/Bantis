@@ -507,6 +507,15 @@ dialog{
 dialog::backdrop{
   background:#0d222bb5
 }
+#incident-dialog > .detail-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--white);
+  box-shadow: 0 -30px 0 var(--white);
+  padding-block: 8px;
+}
+#close-detail { flex-shrink: 0; white-space: nowrap; }
 .detail-heading{
   display:flex;
   justify-content:space-between;
