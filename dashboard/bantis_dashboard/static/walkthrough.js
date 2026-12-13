@@ -5,9 +5,27 @@ const analysisStatusLabels = Object.freeze({
   failed: "Stored analysis failed", not_recorded: "No analysis recorded",
 });
 
-const walkthrough = { id: null, stage: "events", view: "description", data: null, request: 0, controller: null, busy: false };
+const walkthrough = { id: null, stage: "events", view: "description", data: null, request: 0, controller: null, busy: false,
+  notice: "", code: {}, codeRequest: 0, codeController: null, codeBusy: false };
+
+function cancelWalkthroughCode() {
+  walkthrough.codeRequest++; walkthrough.codeController?.abort(); walkthrough.codeBusy = false;
+}
+
+function walkthroughRefreshState() {
+  $("walkthrough-refresh").textContent = walkthrough.view === "code" ? "Refresh code" : "Refresh stages";
+  $("walkthrough-refresh").disabled = walkthrough.view === "code" ? walkthrough.codeBusy : walkthrough.busy;
+  if ($("walkthrough-refresh").disabled) $("walkthrough-content").setAttribute("aria-busy", "true");
+  else $("walkthrough-content").removeAttribute("aria-busy");
+}
+
+function walkthroughNotice(message) {
+  walkthrough.notice = message;
+  if (walkthrough.view !== "code") $("walkthrough-notice").textContent = message;
+}
 
 function resetWalkthrough() {
+  cancelWalkthroughCode(); walkthrough.code = {}; walkthrough.notice = "";
   walkthrough.request++;
   walkthrough.controller?.abort();
   walkthrough.id = null; walkthrough.data = null; walkthrough.busy = false;
@@ -23,10 +41,11 @@ function openWalkthrough(id) {
   selectWalkthroughView("description", false);
   $("walkthrough-view").hidden = false;
   selectWalkthroughStage("events", false);
-  $("walkthrough-notice").textContent = "Select a stage to load its read-only evidence.";
+  walkthroughNotice("Select a stage to load its read-only evidence.");
 }
 
 function selectWalkthroughView(view, load = true) {
+  if (view !== "code") cancelWalkthroughCode();
   walkthrough.view = view;
   for (const tab of document.querySelectorAll("#walkthrough-view-tabs [role=tab]")) {
     const selected = tab.dataset.view === view;
@@ -34,10 +53,13 @@ function selectWalkthroughView(view, load = true) {
   }
   $("walkthrough-body").setAttribute("aria-labelledby", `walkthrough-${view}-tab`);
   renderWalkthrough();
-  if (load && !walkthrough.data && !walkthrough.busy) loadWalkthrough();
+  walkthroughRefreshState();
+  if (load && view === "code") loadWalkthroughCode();
+  else if (load && !walkthrough.data && !walkthrough.busy) loadWalkthrough();
 }
 
 function selectWalkthroughStage(stage, load = true) {
+  if (stage !== walkthrough.stage) cancelWalkthroughCode();
   walkthrough.stage = stage;
   for (const tab of document.querySelectorAll("#walkthrough-tabs [role=tab]")) {
     const selected = tab.dataset.stage === stage;
@@ -45,7 +67,9 @@ function selectWalkthroughStage(stage, load = true) {
   }
   $("walkthrough-content").setAttribute("aria-labelledby", `stage-${stage}`);
   renderWalkthrough();
-  if (load && !walkthrough.data && !walkthrough.busy) loadWalkthrough();
+  walkthroughRefreshState();
+  if (load && walkthrough.view === "code") loadWalkthroughCode();
+  else if (load && !walkthrough.data && !walkthrough.busy) loadWalkthrough();
 }
 
 async function loadWalkthrough() {
@@ -53,25 +77,65 @@ async function loadWalkthrough() {
   const id = walkthrough.id, request = ++walkthrough.request;
   walkthrough.controller?.abort(); walkthrough.controller = new AbortController();
   walkthrough.busy = true;
-  $("walkthrough-refresh").disabled = true;
-  $("walkthrough-content").setAttribute("aria-busy", "true");
-  $("walkthrough-notice").textContent = "Loading the five evidence stages…";
+  walkthroughRefreshState();
+  walkthroughNotice("Loading the five evidence stages…");
   const current = () => state.active && walkthrough.id === id && walkthrough.request === request;
   try {
     const data = await api(`/api/incidents/${encodeURIComponent(id)}/walkthrough`, { signal: walkthrough.controller.signal });
     if (!current()) return;
     if (data.incident_id !== id || data.schema_version !== 1 || !data.stages) throw new Error("Unexpected walkthrough response.");
     walkthrough.data = data;
-    $("walkthrough-notice").textContent = `Loaded ${time(data.observed_at)}. Each source retains its own observation time.`;
+    walkthroughNotice(`Loaded ${time(data.observed_at)}. Each source retains its own observation time.`);
     renderWalkthrough();
   } catch (error) {
     if (!current() || error.name === "AbortError") return;
-    $("walkthrough-notice").textContent = `${error.message}${walkthrough.data ? " Showing stale stage data; refresh to retry." : " No stage data loaded. Refresh to retry."}`;
+    walkthroughNotice(`${error.message}${walkthrough.data ? " Showing stale stage data; refresh to retry." : " No stage data loaded. Refresh to retry."}`);
   } finally {
     if (current()) {
-      walkthrough.busy = false; $("walkthrough-refresh").disabled = false;
-      $("walkthrough-content").removeAttribute("aria-busy");
+      walkthrough.busy = false; walkthroughRefreshState();
     }
+  }
+}
+
+async function loadWalkthroughCode(force = false) {
+  const stage = walkthrough.stage, id = walkthrough.id;
+  if (!id || walkthrough.codeBusy || (walkthrough.code[stage] && !force)) return;
+  const request = ++walkthrough.codeRequest;
+  walkthrough.codeController?.abort(); walkthrough.codeController = new AbortController();
+  walkthrough.codeBusy = true; walkthroughRefreshState(); renderWalkthrough();
+  const current = () => state.active && walkthrough.id === id && walkthrough.stage === stage && walkthrough.codeRequest === request;
+  try {
+    const data = await api(`/api/walkthrough/code/${stage}`, { signal: walkthrough.codeController.signal });
+    if (!current()) return;
+    if (data.schema_version !== 1 || data.stage !== stage || !Array.isArray(data.snippets)) throw new Error("Unexpected source response.");
+    walkthrough.code[stage] = { data, error: "" };
+  } catch (error) {
+    if (!current() || error.name === "AbortError") return;
+    walkthrough.code[stage] = { ...walkthrough.code[stage], error: error.message };
+  } finally {
+    if (current()) {
+      walkthrough.codeBusy = false; walkthroughRefreshState(); renderWalkthrough();
+    }
+  }
+}
+
+function renderWalkthroughCode(content) {
+  const entry = walkthrough.code[walkthrough.stage];
+  $("walkthrough-notice").textContent = walkthrough.codeBusy ? "Loading source excerpts…" : entry?.error
+    ? `${entry.error}${entry.data ? " Showing stale source excerpts." : " No source excerpts loaded."} Refresh code to retry.`
+    : entry?.data ? `Source read ${time(entry.data.observed_at)}` : "Select Code or refresh to load source excerpts.";
+  content.append(node("p", "Local implementation references, not an execution trace. This checkout may differ from the version that produced the incident."));
+  if (!entry?.data) return;
+  for (const snippet of entry.data.snippets) {
+    const section = node("section", undefined, "walkthrough-source");
+    section.append(node("h4", snippet.symbol), node("p", snippet.purpose), node("p", snippet.path, "analysis-text"));
+    if (snippet.status === "available") {
+      section.append(node("p", `Lines ${snippet.start_line}–${snippet.end_line}${snippet.truncated ? " · excerpt truncated" : ""}`));
+      const pre = node("pre", undefined, "source-code");
+      pre.append(node("code", snippet.code)); section.append(pre);
+      section.append(node("p", `File SHA-256: ${snippet.source_sha256}`, "fine-print"));
+    } else section.append(node("p", snippet.detail || "Source excerpt unavailable."));
+    content.append(section);
   }
 }
 
@@ -180,6 +244,8 @@ function renderWalkthroughDescription(content, stages) {
 
 function renderWalkthrough() {
   const content = $("walkthrough-body"); content.replaceChildren();
+  if (walkthrough.view === "code") { renderWalkthroughCode(content); return; }
+  $("walkthrough-notice").textContent = walkthrough.notice;
   if (!walkthrough.data) { content.append(node("p", "Select a stage or refresh to load evidence.")); return; }
   const stages = walkthrough.data.stages;
   if (walkthrough.view === "description") { renderWalkthroughDescription(content, stages); return; }
@@ -244,7 +310,7 @@ function renderWalkthrough() {
   }
 }
 
-document.getElementById("walkthrough-refresh").addEventListener("click", loadWalkthrough);
+document.getElementById("walkthrough-refresh").addEventListener("click", () => walkthrough.view === "code" ? loadWalkthroughCode(true) : loadWalkthrough());
 function bindWalkthroughTabs(selector, key, select) {
   const tabs = [...document.querySelectorAll(selector)];
   for (const tab of tabs) {

@@ -39,6 +39,7 @@ from .secret_store import SecretStore
 from .orchestration import Orchestrator, StartServices
 from .telegram_setup import TelegramSave, TelegramSetup, TelegramTest
 from .walkthrough import aggregate
+from .source_code import Stage, stage_code
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "bantis_dashboard_session"
@@ -491,6 +492,10 @@ def create_app(
     )
     async def incident(request: Request, incident_id: str):
         return await request.app.state.detection.incident(incident_id)
+
+    @app.get("/api/walkthrough/code/{stage}", dependencies=[Depends(authenticated)])
+    def walkthrough_code(stage: Stage):
+        return stage_code(stage)
 
     @app.get("/api/incidents/{incident_id}/walkthrough", dependencies=[Depends(authenticated)])
     async def walkthrough(request: Request, incident_id: str):

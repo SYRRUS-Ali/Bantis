@@ -360,6 +360,90 @@ def check_description_refresh(page, tabs):
     page.locator("#walkthrough-evidence-tab").click()
 
 
+def check_walkthrough_code(page, tabs, screenshots):
+    requests = []
+
+    def record(request):
+        if "/api/walkthrough/code/" in request.url:
+            requests.append(request)
+
+    page.on("request", record)
+    try:
+        page.locator("#walkthrough-code-tab").click()
+        expected = ["ingest_event", "correlate", "create_app.analysis", "handle", "Incident.nist_csf_controls"]
+        for index, symbol in enumerate(expected):
+            tabs.nth(index).click()
+            expect(page.locator("#walkthrough-body h4").first).to_have_text(symbol)
+            expect(page.locator("#walkthrough-notice")).to_contain_text("Source read")
+            expect(page.locator("#walkthrough-body")).to_contain_text("File SHA-256:")
+            source = page.locator("#walkthrough-body pre code").first.text_content()
+            assert "def " in source
+            assert page.locator("#walkthrough-body pre code").count() == (2 if index == 4 else 1)
+        assert len(requests) == 5 and all(item.method == "GET" for item in requests)
+        assert page.evaluate("walkthrough.data") is None
+        tabs.nth(0).click()
+        expect(page.locator("#walkthrough-body h4")).to_have_text("ingest_event")
+        assert len(requests) == 5
+        page.locator("#walkthrough-code-tab").press("Home")
+        # Home selects Description and loads its first aggregation response.
+        expect(page.locator("#walkthrough-description-tab")).to_be_focused()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
+        page.locator("#walkthrough-description-tab").press("End")
+        expect(page.locator("#walkthrough-code-tab")).to_be_focused()
+        expect(page.locator("#walkthrough-body")).to_have_attribute("aria-labelledby", "walkthrough-code-tab")
+        page.route("**/api/walkthrough/code/*", lambda route: route.fulfill(status=503, json={"detail": "Fixture source read failure"}))
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Showing stale source excerpts")
+        expect(page.locator("#walkthrough-body h4")).to_have_text("ingest_event")
+        page.unroute("**/api/walkthrough/code/*")
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-notice")).to_contain_text("Source read")
+        if screenshots:
+            page.locator("#walkthrough-view-tabs").scroll_into_view_if_needed()
+            page.screenshot(path=str(screenshots / "walkthrough-code-desktop.png"))
+        page.set_viewport_size({"width": 320, "height": 640})
+        assert page.locator("#incident-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+        if screenshots:
+            page.locator("#walkthrough-view-tabs").scroll_into_view_if_needed()
+            page.screenshot(path=str(screenshots / "walkthrough-code-mobile.png"))
+        page.set_viewport_size({"width": 1440, "height": 1100})
+        payload = page.evaluate("walkthrough.code.events.data")
+        payload["snippets"][0]["code"] = '<img src=x onerror="window.untrustedExecuted=true">\nprint("literal source")'
+        page.route("**/api/walkthrough/code/events", lambda route: route.fulfill(json=payload))
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body pre code")).to_contain_text("literal source")
+        assert page.locator("#walkthrough-body img").count() == 0
+        assert page.evaluate("window.untrustedExecuted") is None
+        payload["snippets"][0].update(status="unavailable", code=None, detail="Source excerpt unavailable in this installation.")
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body")).to_contain_text("Source excerpt unavailable in this installation")
+        expect(page.locator("#walkthrough-body pre code")).to_have_count(0)
+        page.unroute("**/api/walkthrough/code/events")
+        page.locator("#walkthrough-refresh").click()
+        expect(page.locator("#walkthrough-body pre code")).to_contain_text("def ingest_event")
+        payload = page.evaluate("walkthrough.code.events.data")
+        page.evaluate("""payload => {
+            window.codeOriginalFetch = window.fetch;
+            window.fetch = (...args) => String(args[0]) === '/api/walkthrough/code/events'
+                ? new Promise(resolve => { window.releaseCodeRead = () => resolve(new Response(JSON.stringify(payload), {status: 200})); })
+                : window.codeOriginalFetch(...args);
+        }""", payload)
+        page.locator("#walkthrough-refresh").click()
+        page.wait_for_function("typeof window.releaseCodeRead === 'function'")
+        tabs.nth(2).click()
+        expect(page.locator("#walkthrough-body h4")).to_have_text("create_app.analysis")
+        page.evaluate("""async () => {
+            window.fetch = window.codeOriginalFetch; window.releaseCodeRead();
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }""")
+        expect(page.locator("#walkthrough-body h4")).to_have_text("create_app.analysis")
+        expect(page.locator("#walkthrough-refresh")).to_be_enabled()
+        page.locator("#walkthrough-description-tab").click()
+        tabs.nth(0).click()
+    finally:
+        page.remove_listener("request", record)
+
+
 def check_walkthrough(page, screenshots):
     page.set_viewport_size({"width": 1440, "height": 1100})
     tabs = page.locator("#walkthrough-tabs [role=tab]")
@@ -374,6 +458,7 @@ def check_walkthrough(page, screenshots):
 
     page.on("request", record)
     try:
+        check_walkthrough_code(page, tabs, screenshots)
         tabs.nth(0).click()
         expect(page.locator("#walkthrough-notice")).to_contain_text("Loaded")
         check_incident_display(page, tabs, screenshots)
@@ -1279,6 +1364,7 @@ def create_app():
                 expect(page.locator("#live-rows tr")).to_have_count(0)
                 expect(page.locator("#walkthrough-view")).to_be_hidden()
                 expect(page.locator("#walkthrough-body")).to_be_empty()
+                assert page.evaluate("Object.keys(walkthrough.code).length") == 0
                 if args.admin_setup:
                     expect(page.locator("#admin-fields")).to_be_visible()
                     expect(page.locator("#admin-password")).to_have_value("")

@@ -17,8 +17,10 @@ tabs; Home and End select the first and last tabs. Tab moves into the panel.
 
 Each stage opens on **Description**, a factual narrative assembled from the
 current aggregation response. **Evidence** retains the source records and
-existing detail view. Both content tabs support the same arrow/Home/End keys;
-switching between them makes no additional API requests. The selected content
+existing detail view. **Code** shows real excerpts from the local implementation.
+All three content tabs support the same arrow/Home/End keys. Description and
+Evidence share the aggregation; Code loads its stage's source separately and
+then caches it for the open incident. The selected content
 tab is retained while switching stages and resets to Description for a new
 incident.
 
@@ -34,6 +36,51 @@ Descriptions use the same source availability labels and freshness context as
 Evidence. Refresh updates both views; a failed refresh keeps the stale-data
 notice. Source text is inserted as text, never interpreted as HTML. Descriptions
 do not call a provider, generate substitute evidence or add a lifecycle score.
+
+## Code tab and source API
+
+`GET /api/walkthrough/code/{stage}` requires the existing dashboard session and
+returns `Cache-Control: no-store`. The only accepted stage values are `events`,
+`incident`, `analysis`, `response` and `compliance`. It does not require an M3 or
+Copilot connection, read incident records, import source modules or execute code.
+The browser cannot supply a filename or symbol.
+
+| Stage | Fixed source reference | What the excerpt explains |
+| --- | --- | --- |
+| Live events | `detection-engine/app/routers/events.py` → `ingest_event` | Incoming event validation and persistence. |
+| Incident | `detection-engine/app/correlation.py` → `correlate` | Correlation priorities and rule fallbacks; not a claim that every branch ran for this incident. |
+| Analysis | `ai-copilot/api.py` → `create_app.analysis` | Recorded analysis retrieval and stored-status interpretation. |
+| Response review | `response-controller/dashboard_review.py` → `handle` | Pending proposals and explicit authenticated review operations. Displaying the function does not invoke those operations. |
+| Compliance | `dashboard/bantis_dashboard/detection.py` → `Incident.nist_csf_controls`; `gap-detector/gap_detector/compliance.py` → `compliance_coverage` | Per-incident CSF projection and separate report-wide mapped detection coverage. |
+
+The response contains `schema_version: 1`, `stage`, UTC `observed_at` and
+`snippets`. Each snippet identifies its repository-relative `path`, qualified
+`symbol`, `purpose`, `language` and availability `status`. Available snippets
+include the actual `code`, one-based inclusive `start_line`/`end_line`, a
+`truncated` flag and `source_sha256` for the complete source file.
+
+The server locates symbols and decorators through Python AST positions rather
+than fixed line numbers. Reads are restricted to the fixed catalog, reject
+symlinked or non-regular source files and stop at 128,000 bytes per file. Each
+excerpt contains at most 80 lines; truncation is labelled instead of fabricating
+replacement code. Missing files, invalid source or missing/ambiguous symbols
+return an unavailable result for that excerpt; other excerpts remain visible.
+
+Code is rendered as literal text inside `pre`/`code`, preserving its contents
+and indentation while wrapping long lines on narrow screens. Code requests are
+cancelled/invalidated when stage, content tab, incident or session changes.
+Cached excerpts clear on dialog close/sign-out. Failed refreshes retain a visible
+stale warning. **Refresh code** rereads the selected stage; switching back to
+Description/Evidence restores **Refresh stages** for incident evidence.
+
+These are references from the dashboard server's checkout, not an execution
+trace or proof of the revision deployed by another service. A packaged dashboard
+without the referenced source files reports their absence. To compare a shown
+file hash with your checkout, for example:
+
+```bash
+sha256sum detection-engine/app/routers/events.py
+```
 
 Each source displays its availability and read time. Source timestamps remain
 separate from the saved report's observation time. A failed refresh retains
@@ -142,6 +189,7 @@ Verify locally with:
 
 ```bash
 range/.venv/bin/python -m pytest dashboard/tests/test_walkthrough.py -q
+range/.venv/bin/python -m pytest dashboard/tests/test_source_code.py -q
 range/.venv/bin/python -m pytest dashboard/tests -q
 node --check dashboard/bantis_dashboard/static/walkthrough.js
 python3 dashboard/scripts/browser_smoke.py --python "$PWD/range/.venv/bin/python" --screenshots /tmp/bantis-m9-preview
@@ -158,6 +206,11 @@ overflow, text rendering, failed refresh/recovery, late responses and cleanup.
 Description checks additionally cover all five narratives, content-tab keyboard
 controls, refreshed analysis status/mappings, Unclassified techniques and the
 distinction between null coverage and 0%.
+Code tests verify exact checkout slices/hashes, shifting symbol positions,
+authentication, fixed path selection, bounded/truncated reads, missing sources,
+symlink rejection and independent excerpt failures. Browser checks cover all
+five source views, caching, refresh/recovery, missing excerpts, safe text
+rendering, late replies and narrow-screen overflow.
 Display regression checks also verify that multiline recorded analysis retains
 its formatting in both content views and that Close remains visible when a
 long incident dialog is scrolled to the bottom at a 320-pixel viewport width.

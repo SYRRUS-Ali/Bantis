@@ -24,6 +24,11 @@ Each stage defaults to Description, assembled from its actual aggregated fields.
 Switch to Evidence for the source details; switching content tabs reuses the
 loaded response and supports the same keyboard controls. Descriptions preserve
 missing-source, analysis-status, Unclassified and null-coverage states.
+The Code tab independently loads fixed local implementation excerpts for the
+selected stage, with source paths, symbols, line ranges and file hashes.
+Refresh code rereads the selected stage. Missing source files are reported
+explicitly; excerpts are references, not execution traces. See the
+[source API contract](../docs/m9-aggregation-api.md#code-tab-and-source-api).
 Existing analysis and response action controls remain below the walkthrough.
 Optional response review connects incident proposals to the local controller's
 Approve, Modify, and Dismiss flow. Approval can execute actions under the existing

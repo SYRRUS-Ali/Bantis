@@ -764,7 +764,8 @@ dialog { overflow-wrap: anywhere; }
 .walkthrough-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 .walkthrough-tabs button:focus-visible, #walkthrough-content:focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
 .walkthrough-source { margin: 18px 0; padding-top: 8px; border-top: 1px solid var(--line); min-width: 0; }
-.walkthrough-views { max-width: 360px; }
+.walkthrough-views { max-width: 540px; }
+.source-code { background: var(--navy); color: var(--white); padding: 16px; border-radius: 8px; font: 12px/1.7 ui-monospace, monospace; tab-size: 4; }
 #walkthrough-body:focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
 #walkthrough-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media(max-width:760px) {

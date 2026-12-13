@@ -86,6 +86,7 @@ availability of one source must not be used as a health check for the others.
 | Audit filters and stable sequence boundary | [Audit reader/models](../dashboard/bantis_dashboard/audit.py) |
 | Saved-report coverage and pending-rule routes | [Gap Detector API](../gap-detector/gap_detector/api.py), [coverage calculation](../gap-detector/gap_detector/compliance.py) |
 | Five-stage read aggregation and optional coverage adapter | [Walkthrough aggregation](../dashboard/bantis_dashboard/walkthrough.py), [coverage client](../dashboard/bantis_dashboard/coverage.py) |
+| Fixed stage-to-code references and bounded AST excerpts | [Source catalog and extraction](../dashboard/bantis_dashboard/source_code.py) |
 
 `GET /api/status` and `WS /ws` provide existing Detection Engine availability
 and incident-total snapshots. They are supporting health data, not an aggregate
