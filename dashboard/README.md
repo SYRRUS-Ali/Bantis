@@ -473,6 +473,7 @@ From the repository root:
 range/.venv/bin/python -m pytest dashboard/tests -q
 python3 dashboard/scripts/browser_smoke.py --admin-setup
 node --check dashboard/bantis_dashboard/static/app.js
+node --check dashboard/bantis_dashboard/static/walkthrough.js
 git diff --check
 ```
 
@@ -811,6 +812,7 @@ range/.venv/bin/python -m pip install -r dashboard/tests/requirements.txt
 range/.venv/bin/python -m pytest dashboard/tests -q
 range/.venv/bin/python -m pytest tests/test_e2e_dashboard.py -q
 node --check dashboard/bantis_dashboard/static/app.js
+node --check dashboard/bantis_dashboard/static/walkthrough.js
 git diff --check
 ```
 

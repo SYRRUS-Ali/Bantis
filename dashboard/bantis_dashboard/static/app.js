@@ -371,8 +371,7 @@ $("response-refresh").addEventListener("click", () => loadProposals());
 
 function renderAnalysis(record) {
   const content = $("analysis-content"); content.replaceChildren();
-  const labels = { analyzed: "Analysis recorded", skipped: "Analysis skipped", failed: "Stored analysis failed", not_recorded: "No analysis recorded" };
-  content.append(node("p", labels[record.status], "pill neutral"));
+  content.append(node("p", analysisStatusLabels[record.status], "pill neutral"));
   if (record.status === "not_recorded") {
     content.append(node("p", "No decision is recorded yet. Pending work, deferral, and provider outages cannot be distinguished from this record. Refresh to check again."));
   }

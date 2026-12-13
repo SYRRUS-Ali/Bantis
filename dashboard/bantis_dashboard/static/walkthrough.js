@@ -1,5 +1,10 @@
 "use strict";
 
+const analysisStatusLabels = Object.freeze({
+  analyzed: "Analysis recorded", skipped: "Analysis skipped",
+  failed: "Stored analysis failed", not_recorded: "No analysis recorded",
+});
+
 const walkthrough = { id: null, stage: "events", view: "description", data: null, request: 0, controller: null, busy: false };
 
 function resetWalkthrough() {
@@ -196,8 +201,7 @@ function renderWalkthrough() {
       break;
     case "analysis":
       source("Recorded analysis", stages.analysis.record, (section, record) => {
-        const labels = { not_recorded: "No analysis recorded", skipped: "Analysis skipped", failed: "Stored analysis failed", analyzed: "Analysis recorded" };
-        section.append(node("p", labels[record.status] || record.status));
+        section.append(node("p", analysisStatusLabels[record.status] || record.status));
         if (record.recorded_at) section.append(node("p", `Recorded ${time(record.recorded_at)}`));
         if (record.note) section.append(node("p", record.note, "analysis-text"));
         if (record.analysis) section.append(node("p", record.analysis.reasoning, "analysis-text"),
