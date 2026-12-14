@@ -1,5 +1,8 @@
 # Dashboard Foundation
 
+See the [M9 interactive timeline guide](../docs/interactive-timeline.md) for the
+complete five-stage walkthrough, Code/M8 layers, service setup and verification.
+
 A separate FastAPI service serves the initial dashboard and its local HTML,
 CSS, and JavaScript assets. The browser reads incidents through an authenticated
 backend and receives periodic status and event snapshots over WebSocket. No frontend

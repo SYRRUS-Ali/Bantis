@@ -1,5 +1,8 @@
 # M9 Design: Five-Stage Evidence Walkthrough
 
+For the implemented system and operator workflow, use the
+[M9 interactive timeline guide](interactive-timeline.md).
+
 ## Status and demo reference
 
 The read-only aggregation API and an initial five-stage section in the incident

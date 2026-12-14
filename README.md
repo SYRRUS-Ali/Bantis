@@ -112,6 +112,9 @@ checks, reproduced fixes and evidence limits for the implemented features.
 
 ## M9: Five-stage walkthrough design
 
+The [complete M9 guide](docs/interactive-timeline.md) covers the interactive
+timeline, architecture, APIs, source/M8 layers, local setup and validation limits.
+
 The [M9 design](docs/m9-design.md) maps a provisional five-stage presentation to
 existing live-event, incident, analysis, response-review and compliance APIs.
 It traces each stage to its owning service or local store and specifies
