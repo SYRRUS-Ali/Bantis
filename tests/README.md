@@ -33,8 +33,10 @@ The test environment must permit loopback HTTP listeners.
 The `security-e2e` job in `.github/workflows/ci.yml` runs every root integration
 test on Python 3.12 and must pass before image publication. Changes to any
 pipeline component or root integration tests trigger the workflow. Its result
-is included in the pipeline notification, and pytest writes a JUnit report to
-`test-results/security-e2e.xml` on the runner.
+is included in the pipeline notification. Raw JUnit stays in the runner's
+temporary directory; only numeric test counts are retained as an artifact.
+See [CI quality gates](../docs/ci-quality-gates.md) for all required jobs and
+the publication contract.
 
 To reproduce the CI check from the repository root:
 
@@ -66,6 +68,18 @@ the real implementations. The tests create no commits, build no images, call no
 external APIs, and do not measure a live model's analysis quality.
 
 ## Running
+
+The full root suite includes `test_e2e_composite_incident.py`, whose secret
+scenario creates real commits in a temporary scratch repository. Some simulator
+unit tests do the same. Run those suites only when scratch Git mutations are
+authorized, from an isolated disposable checkout. The no-commit description
+above applies to the two response-bridge pipeline cases, which mock Git.
+
+A subset without scratch commits can be run from the repository root:
+
+```bash
+python -m pytest tests/test_e2e_copilot_auto_analysis.py tests/test_e2e_dashboard.py tests/test_e2e_response_bridge.py tests/test_e2e_scenario_to_detection_engine.py tests/test_m2_post_run.py tests/test_mitre_nist_mapping.py -q
+```
 
 Response bridge subprocesses run in a separate session with piped stdin. This
 keeps `getpass` from reading pytest's controlling terminal instead of the supplied
