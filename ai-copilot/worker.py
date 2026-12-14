@@ -160,6 +160,8 @@ class CopilotWorker:
 
         if over_budget:
             status = self._budget.status()
+            # These are numeric usage counts, not credential token contents.
+            # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
             logger.warning(
                 "daily token budget of %s exhausted (%s used today); %d incident(s) deferred until %s",
                 f"{status.limit:,}",

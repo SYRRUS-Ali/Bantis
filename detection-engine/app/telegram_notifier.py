@@ -17,6 +17,8 @@ def send_message(text: str, *, bot_token: str, chat_id: str, timeout: float = 10
         method="POST",
     )
     try:
+        # The Telegram HTTPS host is fixed; the token comes from operator configuration.
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         with urllib.request.urlopen(request, timeout=timeout) as response:
             if response.status != 200:
                 return False

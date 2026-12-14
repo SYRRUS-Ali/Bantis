@@ -176,6 +176,8 @@ class DecisionLog:
 
     def _rows(self, where: str = "", params: tuple = ()) -> list[StoredDecision]:
         with closing(self._connect()) as connection:
+            # SQL values are bound parameters; query fragments are internal constants.
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
             rows = connection.execute(
                 f"SELECT seq, prev_hash, record_hash, record_json FROM decisions {where} ORDER BY seq", params
             ).fetchall()
@@ -280,6 +282,8 @@ class DecisionLog:
         with closing(self._connect()) as connection:
             for table, column in (("decisions", "recorded_at"), ("followups", "asked_at")):
                 where = f"{column} >= ?" + (f" AND {column} < ?" if end is not None else "")
+                # SQL values are bound parameters; query fragments are internal constants.
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
                 for (body,) in connection.execute(f"SELECT record_json FROM {table} WHERE {where}", bounds):
                     usage.add_attempts(json.loads(body).get("attempts") or [])
         return usage
@@ -288,6 +292,9 @@ class DecisionLog:
         problems = []
         expected_prev = GENESIS_HASH
         with closing(self._connect()) as connection:
+            # The table name is selected only by the two literal callers below.
+            # SQL values are bound parameters; query fragments are internal constants.
+            # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query, python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
             rows = connection.execute(
                 f"SELECT seq, record_json, prev_hash, record_hash FROM {table} ORDER BY seq"
             ).fetchall()

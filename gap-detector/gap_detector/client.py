@@ -26,6 +26,8 @@ class IncidentClient:
         found: dict[str, dict] = {}
         while True:
             query = urlencode({"limit": self.page_size, "offset": offset})
+            # The operator-configured base URL is validated as HTTP(S) in __init__.
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with urlopen(f"{self.base_url}/incidents?{query}", timeout=self.timeout) as response:
                 page = json.load(response)
             if not isinstance(page, dict):

@@ -1426,6 +1426,8 @@ def create_app():
             environment["PYTHONPATH"] = provider_fixture_dir + os.pathsep + str(ROOT / "dashboard")
             factory = "provider_browser_fixture:create_app"
         process = subprocess.Popen(
+            # The interpreter is an operator CLI argument; argv and fixture code are fixed.
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
             [
                 args.python,
                 "-m",
@@ -1449,6 +1451,8 @@ def create_app():
             deadline = time.monotonic() + 10
             while True:
                 try:
+                    # The origin is fixed loopback with an OS-assigned fixture port.
+                    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                     with urlopen(origin + "/health", timeout=1) as response:
                         assert response.status == 200
                     break
@@ -1461,6 +1465,8 @@ def create_app():
             if args.admin_setup:
                 # Playwright may use a separate interpreter without app dependencies.
                 credential = subprocess.run(
+                    # The interpreter is an operator CLI argument; argv and fixture code are fixed.
+                    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
                     [args.python, "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from bantis_dashboard.secret_store import SecretStore; print(SecretStore(Path(sys.argv[2])).read('orchestration')[0]['copilot_api_token'])",
                      str(ROOT / "dashboard"), admin_dir],
                     text=True, capture_output=True, check=True,

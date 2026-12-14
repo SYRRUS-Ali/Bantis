@@ -113,12 +113,16 @@ class ReviewQueue:
 
     def list(self, status: str | None = "pending_review") -> list[dict]:
         with self._connect() as connection:
+            # SQL values are bound parameters; query fragments are internal constants.
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
             rows = connection.execute(_SELECT_PROPOSALS + """
                 WHERE (? IS NULL OR p.status = ?) ORDER BY p.created_at, p.proposal_id""", (status, status))
             return [self._record(row) for row in rows]
 
     def show(self, proposal_id: str) -> dict:
         with self._connect() as connection:
+            # SQL values are bound parameters; query fragments are internal constants.
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
             row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
             if row is None:
                 raise ValueError("unknown proposal")
@@ -137,6 +141,8 @@ class ReviewQueue:
                 (decision, datetime.now(timezone.utc).isoformat(), reviewer.strip(), reason.strip(), proposal_id))
             if cursor.rowcount != 1:
                 raise ValueError("proposal is unknown or already reviewed")
+            # SQL values are bound parameters; query fragments are internal constants.
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
             row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
             if decision == "approved":
                 rule = self._compile_rule(json.loads(row["draft_json"]), confidence)
@@ -148,6 +154,8 @@ class ReviewQueue:
                                           (rule["rule_id"],)).fetchone():
                         raise ValueError("a rule for this scenario is already active") from exc
                     raise
+                # SQL values are bound parameters; query fragments are internal constants.
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
                 row = connection.execute(_SELECT_PROPOSALS + " WHERE p.proposal_id = ?", (proposal_id,)).fetchone()
             return self._record(row)
 
