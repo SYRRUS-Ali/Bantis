@@ -1,5 +1,7 @@
 import logging
 
+from pydantic import ValidationError
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
@@ -37,6 +39,10 @@ async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     session: AsyncSession = Depends(get_session),
 ) -> Token:
+    try:
+        UserCreate(username=form_data.username, password=form_data.password)
+    except ValidationError:
+        raise HTTPException(422, "Invalid account credentials") from None
     result = await session.execute(select(UserORM).where(UserORM.username == form_data.username))
     user = result.scalar_one_or_none()
     if user is None or not verify_password(form_data.password, user.hashed_password):

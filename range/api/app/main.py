@@ -2,6 +2,8 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.cache import redis_client
 from app.db import init_db
@@ -23,6 +25,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="compose-multiservice-app", version="0.1.0", lifespan=lifespan)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Never echo submitted credentials in validation responses.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
+        for error in exc.errors()
+    ]})
+
 
 app.add_middleware(AccessLogMiddleware)
 
