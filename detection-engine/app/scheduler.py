@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.correlation import run_correlation
+from app.correlation import run_correlation, CandidateBudgetExceeded
 from app.critical_alerts import deliver_pending_critical_alerts
 from app.db import SessionLocal
 from app.incident_models import IncidentORM
@@ -31,15 +31,24 @@ def interval_from_env() -> float:
 class CorrelationScheduler:
     def __init__(self, interval_seconds: float, session_factory: Callable[[], Session] = SessionLocal) -> None:
         self.last_success_at = None
+        self.last_error_code = None
         self._interval = interval_seconds
         self._session_factory = session_factory
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def run_once(self) -> list[IncidentORM]:
-        with self._session_factory() as session:
-            incidents = run_correlation(session, now=datetime.now(timezone.utc))
-            deliver_pending_critical_alerts(session)
+        try:
+            with self._session_factory() as session:
+                incidents = run_correlation(session, now=datetime.now(timezone.utc))
+                deliver_pending_critical_alerts(session)
+        except CandidateBudgetExceeded:
+            self.last_error_code = 'candidate_budget_exceeded'
+            raise
+        except Exception:
+            self.last_error_code = 'pass_failed'
+            raise
+        self.last_error_code = None
         for incident in incidents:
             logger.info("incident %s formed: %s (%s)", incident.incident_id, incident.pattern, incident.severity)
         self.last_success_at = datetime.now(timezone.utc).isoformat()

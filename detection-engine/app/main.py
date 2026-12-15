@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.db import init_db
 from app.approved_rules import load_approved_rules, registry_status
-from app.routers import coverage, events, incidents
+from app.routers import coverage, events, incidents, archive
 from app.scheduler import CorrelationScheduler, interval_from_env
 
 
@@ -46,6 +46,7 @@ app = FastAPI(title="Bantis Detection Engine", version="0.1.0", lifespan=lifespa
 app.include_router(events.router)
 app.include_router(incidents.router)
 app.include_router(coverage.router)
+app.include_router(archive.router)
 
 
 @app.get("/health")
@@ -58,11 +59,15 @@ def health_check() -> dict:
     if last_success:
         age = (datetime.now(timezone.utc) - datetime.fromisoformat(last_success)).total_seconds()
         freshness = "fresh" if age <= max(30, app.state.scheduler_interval * 3) else "stale"
-    return {"status": "ok", "readiness": "degraded" if registry["status"] == "invalid_or_unreadable" else "ready",
+    error = getattr(scheduler, 'last_error_code', None)
+    if error:
+        freshness = 'failed'
+    return {"status": "ok", "readiness": "degraded" if registry["status"] == "invalid_or_unreadable" or error or freshness == 'stale' else "ready",
             "registry": registry,
             "scheduler": {"enabled": scheduler is not None,
                           "interval_seconds": getattr(app.state, "scheduler_interval", None),
                           "freshness": freshness,
+                          "last_error_code": error,
                           "last_success_at": scheduler.last_success_at if scheduler else None}}
 
 @app.exception_handler(RequestValidationError)

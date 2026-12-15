@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+import os
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.approved_rules import load_approved_rules
 from app.event_models import EventORM
+from app.storage_models import CorrelationCandidateORM
 from app.incident_models import CriticalAlertORM, IncidentEventClaimORM, IncidentORM
 
 SAME_SOURCE_WINDOW_SECONDS = 60
@@ -276,17 +279,35 @@ def correlate(events: list[EventORM], now: datetime | None = None, *, rules: lis
 _MAX_CORRELATION_ATTEMPTS = 5
 
 
-def _correlate_unclaimed(session: Session, now: datetime | None = None) -> list[IncidentORM]:
-    already_correlated: set[str] = set()
-    for incident in session.query(IncidentORM).all():
-        already_correlated.update(incident.correlated_event_ids or [])
-    already_correlated.update(event_id for (event_id,) in session.query(IncidentEventClaimORM.event_id))
+class CandidateBudgetExceeded(RuntimeError):
+    pass
 
-    events = [
-        event
-        for event in session.query(EventORM).order_by(EventORM.timestamp, EventORM.event_id).all()
-        if event.event_id not in already_correlated
-    ]
+
+def load_candidates(session):
+    limit = int(os.environ.get('CORRELATION_CANDIDATE_LIMIT', '2000'))
+    if not 1 <= limit <= 10000:
+        raise ValueError('CORRELATION_CANDIDATE_LIMIT must be between 1 and 10000')
+    ids = [identity for (identity,) in session.query(CorrelationCandidateORM.event_id)
+           .filter(~session.query(IncidentEventClaimORM).filter(IncidentEventClaimORM.event_id == CorrelationCandidateORM.event_id).exists())
+           .limit(limit + 1)]
+    if len(ids) > limit:
+        raise CandidateBudgetExceeded('Correlation candidate budget exceeded; no partial claims were committed')
+    result, size = [], 0
+    for offset in range(0, len(ids), 50):
+        rows = session.query(EventORM).filter(EventORM.event_id.in_(ids[offset:offset+50])).all()
+        size += sum(len(json.dumps(item.details or {}).encode()) + len(item.message.encode())
+                    + len(item.event_id.encode()) + len(item.source.encode()) for item in rows)
+        if size > 8 * 1024 * 1024:
+            raise CandidateBudgetExceeded('Correlation payload budget exceeded; no partial claims were committed')
+        result.extend(rows)
+    return sorted(result, key=lambda item: (item.timestamp, item.event_id))
+
+
+def _correlate_unclaimed(session: Session, now: datetime | None = None) -> list[IncidentORM]:
+    session.flush()
+    from app.migrations import upgrade
+    upgrade(session)
+    events = load_candidates(session)
 
     new_incidents = correlate(events, now, rules=load_approved_rules())
     for incident in new_incidents:
@@ -295,6 +316,9 @@ def _correlate_unclaimed(session: Session, now: datetime | None = None) -> list[
             session.add(CriticalAlertORM(incident_id=incident.incident_id, created_at=incident.created_at))
         for event_id in incident.correlated_event_ids:
             session.add(IncidentEventClaimORM(event_id=event_id, incident_id=incident.incident_id))
+    identities = [identity for incident in new_incidents for identity in incident.correlated_event_ids]
+    for offset in range(0, len(identities), 200):
+        session.query(CorrelationCandidateORM).filter(CorrelationCandidateORM.event_id.in_(identities[offset:offset+200])).delete(synchronize_session=False)
     session.commit()
     return new_incidents
 

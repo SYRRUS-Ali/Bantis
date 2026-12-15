@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.event_models import EventORM, EventReceiptORM
 from app.producer_auth import authenticate
+from app.storage_models import ArchivedEventORM
+from app.retention import read_archive
 from app.models import EventIn, EventOut, LiveEventListOut
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -42,10 +44,16 @@ def ingest_event(
         if receipt is None or receipt.producer_id != producer['id'] or receipt.payload_hash != digest:
             raise HTTPException(409, 'Event ID conflicts with stored evidence')
         response.status_code = status.HTTP_200_OK
-        return session.get(EventORM, event.event_id)
+        retained = session.get(EventORM, event.event_id)
+        if retained is not None:
+            return retained
+        try:
+            return read_archive(session.get(ArchivedEventORM, event.event_id))
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            raise HTTPException(503, 'Archived delivery evidence unavailable') from None
 
     existing = session.get(EventORM, event.event_id)
-    if existing is not None:
+    if existing is not None or session.get(ArchivedEventORM, event.event_id) is not None:
         return duplicate()
 
     row = EventORM(**event.model_dump())
@@ -66,7 +74,16 @@ def delivery_receipt(event_id: str, session: Session = Depends(get_session)):
     receipt = session.get(EventReceiptORM, event_id)
     event = session.get(EventORM, event_id)
     if event is None:
-        raise HTTPException(404, 'Event has not reached storage')
+        archived = session.get(ArchivedEventORM, event_id)
+        if archived is None:
+            raise HTTPException(404, 'Event has not reached storage')
+        try:
+            payload = read_archive(archived)
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            raise HTTPException(503, 'Archived delivery evidence unavailable') from None
+        return {'event_id': event_id, 'stored':True, 'archived':True,
+                'producer_id':receipt.producer_id if receipt else 'historical-unattributed',
+                'timestamp':payload['timestamp'], 'received_at':payload['received_at']}
     return {'event_id': event.event_id, 'stored': True,
             'producer_id': receipt.producer_id if receipt else 'historical-unattributed',
             'timestamp': event.timestamp.isoformat(), 'received_at': event.received_at.isoformat()}

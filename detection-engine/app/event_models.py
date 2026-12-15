@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, String
+from sqlalchemy import JSON, DateTime, String, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -27,3 +27,11 @@ class EventReceiptORM(Base):
     event_id: Mapped[str] = mapped_column(String, primary_key=True)
     producer_id: Mapped[str] = mapped_column(String)
     payload_hash: Mapped[str] = mapped_column(String)
+
+from app.storage_models import register_event_tracking
+
+register_event_tracking(EventORM)
+
+
+Index("ix_events_time_id", EventORM.timestamp, EventORM.event_id)
+Index("ix_events_received_id", EventORM.received_at, EventORM.event_id)

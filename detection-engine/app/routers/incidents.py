@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -58,11 +58,15 @@ def get_incident(incident_id: str, session: Session = Depends(get_session)) -> I
 
 
 @router.get("/{incident_id}/events", response_model=list[EventOut])
-def get_incident_events(incident_id: str, session: Session = Depends(get_session)) -> list[EventORM]:
+def get_incident_events(incident_id: str, response: Response, limit: int = Query(200, ge=1, le=500), session: Session = Depends(get_session)) -> list[EventORM]:
     incident = _get_incident_or_404(session, incident_id)
     ids = incident.correlated_event_ids or []
     if not ids:
         return []
+    response.headers['X-Evidence-Total'] = str(len(ids))
+    response.headers['X-Evidence-Paged-Endpoint'] = f'/incidents/{incident_id}/evidence'
+    if len(ids) > limit:
+        raise HTTPException(413, 'Evidence exceeds the legacy response limit; use the paged evidence endpoint')
     return (
         session.query(EventORM)
         .filter(EventORM.event_id.in_(ids))

@@ -36,4 +36,16 @@ def init_db() -> None:
     assert event_models.EventORM.__tablename__
     assert incident_models.IncidentORM.__tablename__
 
+    from sqlalchemy import inspect, select
+    from app.storage_models import SchemaVersionORM
+    from app.migrations import VERSION
+    with engine.connect() as connection:
+        if inspect(connection).has_table('schema_versions'):
+            version = connection.execute(select(SchemaVersionORM.version).where(SchemaVersionORM.component == 'detection')).scalar()
+            if version is not None and version != VERSION:
+                raise ValueError('Unsupported Detection Engine schema version')
     Base.metadata.create_all(bind=engine)
+    from app.migrations import upgrade
+    with Session(engine) as session:
+        upgrade(session)
+        session.commit()
