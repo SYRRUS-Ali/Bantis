@@ -1,9 +1,13 @@
-from fastapi import APIRouter, Depends, Query, Response, status
+import hashlib
+import json
+
+from fastapi import HTTPException, APIRouter, Depends, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.event_models import EventORM
+from app.event_models import EventORM, EventReceiptORM
+from app.producer_auth import authenticate
 from app.models import EventIn, EventOut, LiveEventListOut
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -26,22 +30,43 @@ def recent_events(
 
 @router.post("", response_model=EventOut)
 def ingest_event(
-    event: EventIn, response: Response, session: Session = Depends(get_session)
+    event: EventIn, response: Response, session: Session = Depends(get_session),
+    producer: dict = Depends(authenticate)
 ) -> EventORM:
+    if producer['sources'] is not None and event.source not in producer['sources']:
+        raise HTTPException(403, 'Producer is not authorized for this source')
+    digest = hashlib.sha256(json.dumps(event.model_dump(mode='json'), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+    def duplicate():
+        receipt = session.get(EventReceiptORM, event.event_id)
+        if receipt is None or receipt.producer_id != producer['id'] or receipt.payload_hash != digest:
+            raise HTTPException(409, 'Event ID conflicts with stored evidence')
+        response.status_code = status.HTTP_200_OK
+        return session.get(EventORM, event.event_id)
+
     existing = session.get(EventORM, event.event_id)
     if existing is not None:
-        response.status_code = status.HTTP_200_OK
-        return existing
+        return duplicate()
 
     row = EventORM(**event.model_dump())
     session.add(row)
+    session.add(EventReceiptORM(event_id=event.event_id, producer_id=producer["id"], payload_hash=digest))
     try:
         session.commit()
     except IntegrityError:
         session.rollback()
-        response.status_code = status.HTTP_200_OK
-        return session.get(EventORM, event.event_id)
+        return duplicate()
 
     session.refresh(row)
     response.status_code = status.HTTP_201_CREATED
     return row
+
+@router.get('/{event_id:path}/receipt')
+def delivery_receipt(event_id: str, session: Session = Depends(get_session)):
+    receipt = session.get(EventReceiptORM, event_id)
+    event = session.get(EventORM, event_id)
+    if event is None:
+        raise HTTPException(404, 'Event has not reached storage')
+    return {'event_id': event.event_id, 'stored': True,
+            'producer_id': receipt.producer_id if receipt else 'historical-unattributed',
+            'timestamp': event.timestamp.isoformat(), 'received_at': event.received_at.isoformat()}

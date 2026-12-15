@@ -21,3 +21,9 @@ class EventORM(Base):
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+
+class EventReceiptORM(Base):
+    __tablename__ = "event_receipts"
+    event_id: Mapped[str] = mapped_column(String, primary_key=True)
+    producer_id: Mapped[str] = mapped_column(String)
+    payload_hash: Mapped[str] = mapped_column(String)

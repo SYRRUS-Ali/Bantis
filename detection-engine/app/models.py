@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -22,13 +23,37 @@ UtcDatetime = Annotated[datetime, AfterValidator(as_utc)]
 
 class EventIn(BaseModel):
     timestamp: UtcDatetime
-    level: str = Field(min_length=1)
-    logger: str = Field(min_length=1)
-    source: str = Field(min_length=1)
-    event_type: str = Field(min_length=1)
-    event_id: str = Field(min_length=1)
-    message: str
+    level: str = Field(min_length=1, max_length=256)
+    logger: str = Field(min_length=1, max_length=256)
+    source: str = Field(min_length=1, max_length=256)
+    event_type: str = Field(min_length=1, max_length=256)
+    event_id: str = Field(min_length=1, max_length=256)
+    message: str = Field(max_length=8192)
     details: dict = {}
+
+    @field_validator('details')
+    @classmethod
+    def bounded_details(cls, value):
+        stack = [(value, 0)]
+        count = 0
+        while stack:
+            node, depth = stack.pop()
+            count += 1
+            if depth > 8 or count > 4096:
+                raise ValueError('Event details exceed structural limits')
+            if isinstance(node, dict):
+                if len(node) > 256 or any(len(key) > 256 for key in node):
+                    raise ValueError('Event detail keys exceed limits')
+                stack.extend((item, depth + 1) for item in node.values())
+            elif isinstance(node, list):
+                if len(node) > 256:
+                    raise ValueError('Event detail list exceeds limit')
+                stack.extend((item, depth + 1) for item in node)
+            elif isinstance(node, str) and len(node) > 8192:
+                raise ValueError('Event detail string exceeds limit')
+            elif isinstance(node, float) and not math.isfinite(node):
+                raise ValueError('Event details must be finite')
+        return value
 
     @field_validator("level")
     @classmethod

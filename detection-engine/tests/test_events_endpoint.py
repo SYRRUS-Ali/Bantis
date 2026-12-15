@@ -39,14 +39,15 @@ def test_ingest_event_stores_it_and_returns_201(client):
     assert "received_at" in body
 
 
-def test_ingest_duplicate_event_id_returns_the_existing_record_not_an_error(client):
+def test_ingest_conflicting_event_id_preserves_the_existing_record(client):
     client.post("/events", json=_VALID_EVENT)
 
     duplicate = dict(_VALID_EVENT, message="a different message, same event_id")
     response = client.post("/events", json=duplicate)
 
-    assert response.status_code == 200
-    assert response.json()["message"] == _VALID_EVENT["message"]
+    assert response.status_code == 409
+    original = client.get("/events").json()["items"][0]
+    assert original["event_id"] == _VALID_EVENT["event_id"]
 
 
 def test_ingest_event_missing_a_required_field_returns_422(client):
