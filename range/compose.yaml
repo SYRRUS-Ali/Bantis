@@ -2,7 +2,8 @@ name: bantis-range
 services:
   api:
     build:
-      context: ./api
+      context: ..
+      dockerfile: range/api/Dockerfile
     image: compose-multiservice-app-api:latest
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -13,6 +14,10 @@ services:
       - LOG_LEVEL=${LOG_LEVEL}
       # Optional: empty (the default) leaves forwarding off.
       - DETECTION_ENGINE_URL=${DETECTION_ENGINE_URL:-}
+      - EVENT_OUTBOX_PATH=/home/appuser/delivery/outbox.sqlite3
+      - EVENT_PRODUCER_TOKEN_FILE=${EVENT_PRODUCER_TOKEN_FILE:-}
+    volumes:
+      - delivery-data:/home/appuser/delivery
     extra_hosts:
       # Lets the container reach a detection-engine running on the host.
       - "host.docker.internal:host-gateway"
@@ -77,6 +82,7 @@ services:
       - app-network
 
 volumes:
+  delivery-data:
   db-data:
 
 networks:

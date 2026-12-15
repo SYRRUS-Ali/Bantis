@@ -27,7 +27,7 @@ x-copilot: &copilot
       target: /data
       bind: {create_host_path: false}
     - type: bind
-      source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}"
+      source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/copilot-config"
       target: /run/bantis
       read_only: true
       bind: {create_host_path: false}
@@ -53,10 +53,16 @@ services:
     init: true
     environment:
       DATABASE_URL: sqlite:////data/events.db
+      DETECTION_PRODUCERS_FILE: /run/bantis-producers/producers.json
       DETECTION_RULE_REVIEW_QUEUE: "${BANTIS_RULE_REVIEW_QUEUE:-}"
       BANTIS_ORCHESTRATION_STATE: /run/bantis
       BANTIS_SECRETS_KEY_FILE: "/run/bantis-key/${BANTIS_ORCHESTRATION_KEY_NAME:-.secrets.key}"
     volumes:
+      - type: bind
+        source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/producer-registry"
+        target: /run/bantis-producers
+        read_only: true
+        bind: {create_host_path: false}
       - type: bind
         source: "${BANTIS_RULE_REVIEW_DIRECTORY:-/nonexistent}"
         target: /run/bantis-rules
@@ -67,7 +73,7 @@ services:
         target: /data
         bind: {create_host_path: false}
       - type: bind
-        source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}"
+        source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/detection-config"
         target: /run/bantis
         read_only: true
         bind: {create_host_path: false}
@@ -103,7 +109,7 @@ services:
 
   api:
     image: "${BANTIS_IMAGE_PREFIX:-bantis}-range-api:local"
-    build: {context: ./range/api}
+    build: {context: ., dockerfile: range/api/Dockerfile}
     profiles: [range]
     restart: unless-stopped
     environment:
@@ -114,6 +120,18 @@ services:
       CACHE_TTL_SECONDS: "${CACHE_TTL_SECONDS:-60}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       DETECTION_ENGINE_URL: http://detection-engine:8000
+      EVENT_OUTBOX_PATH: /delivery/outbox.sqlite3
+      EVENT_PRODUCER_TOKEN_FILE: /run/producer/token
+    volumes:
+      - type: bind
+        source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/range-delivery"
+        target: /delivery
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/range-producer"
+        target: /run/producer
+        read_only: true
+        bind: {create_host_path: false}
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}

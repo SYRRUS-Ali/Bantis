@@ -134,7 +134,8 @@ def test_runtime_coverage_and_image_release_contract():
     assert set(JOBS["platform-build"]["strategy"]["matrix"]["target"]) == {"detection", "copilot"}
     assert JOBS["platform-build"]["steps"][-1]["with"]["push"] is False
     publish = JOBS["push"]["steps"][-1]["with"]
-    assert publish["context"] == "./range/api"
+    assert publish["context"] == "."
+    assert publish["file"] == "range/api/Dockerfile"
     assert publish["push"] is True
     assert publish["tags"] == "ghcr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}"
 
@@ -201,3 +202,14 @@ def test_gap_integration_job_installs_the_detection_runtime():
                    if step.get("name") == "Install isolated component dependencies")
     assert install["working-directory"] == "${{ matrix.component }}"
     assert "-r tests/requirements.txt" in install["run"]
+
+
+def test_range_image_build_loads_and_checks_the_producer_runtime():
+    steps = JOBS['build']['steps']
+    build = next(step for step in steps if step.get('name') == 'Build image (no push)')
+    assert build['with']['context'] == '.'
+    assert build['with']['file'] == 'range/api/Dockerfile'
+    assert build['with']['load'] is True
+    check = next(step for step in steps if step.get('name') == 'Verify producer runtime imports')
+    assert 'docker run --rm bantis-range-api:${{ github.sha }}' in check['run']
+    assert 'from app.logging_config import JSONFormatter; from event_delivery import Outbox' in check['run']

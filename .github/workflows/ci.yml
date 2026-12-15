@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'range/**'
+      - 'event_delivery/**'
       - 'attack-sim/**'
       - 'detection-engine/**'
       - 'gap-detector/**'
@@ -19,6 +20,7 @@ on:
     branches: [main]
     paths:
       - 'range/**'
+      - 'event_delivery/**'
       - 'attack-sim/**'
       - 'detection-engine/**'
       - 'gap-detector/**'
@@ -59,11 +61,16 @@ jobs:
       - name: Build image (no push)
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
-          context: ./range/api
+          context: .
+          file: range/api/Dockerfile
           push: false
+          load: true
           tags: bantis-range-api:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify producer runtime imports
+        run: docker run --rm bantis-range-api:${{ github.sha }} python -c "from app.logging_config import JSONFormatter; from event_delivery import Outbox"
 
   test:
     name: Test & Lint (Python ${{ matrix.python-version }})
@@ -187,7 +194,7 @@ jobs:
         run: >-
           semgrep scan --metrics off --disable-version-check
           --config p/default --config p/python --config p/dockerfile
-          range attack-sim detection-engine gap-detector ai-copilot
+          range attack-sim event_delivery detection-engine gap-detector ai-copilot
           response-controller dashboard deploy
           --sarif --output semgrep.sarif --error --strict
 
@@ -429,7 +436,7 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -shellcheck='' .github/workflows/ci.yml
-      - run: python -m pytest tests/test_ci_contract.py tests/test_ci_notifications.py -v --junitxml=${{ runner.temp }}/results.xml
+      - run: python -m pytest tests/test_ci_contract.py tests/test_ci_notifications.py event_delivery/tests -v --junitxml=${{ runner.temp }}/results.xml
 
       - name: Export test counts without captured output
         if: always()
@@ -542,7 +549,8 @@ jobs:
       - name: Build and push image (SHA tag only)
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
-          context: ./range/api
+          context: .
+          file: range/api/Dockerfile
           push: true
           tags: ghcr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha

@@ -39,7 +39,7 @@ def free_port():
 
 
 def copy_sources(target):
-    for component in ("detection-engine/app", "ai-copilot/providers", "range/api/app", "deploy"):
+    for component in ("event_delivery", "detection-engine/app", "ai-copilot/providers", "range/api/app", "deploy"):
         shutil.copytree(ROOT / component, target / component,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".env*", "*.db", "*.sqlite*", "tests"))
     for component in ("detection-engine", "ai-copilot", "range/api"):
@@ -48,6 +48,7 @@ def copy_sources(target):
     for source in (ROOT / "ai-copilot").glob("*.py"):
         shutil.copy2(source, target / "ai-copilot" / source.name)
     shutil.copy2(ROOT / "range/api/Dockerfile", target / "range/api/Dockerfile")
+    shutil.copy2(ROOT / "range/api/Dockerfile.dockerignore", target / "range/api/Dockerfile.dockerignore")
     (target / "range/nginx").mkdir(parents=True)
     shutil.copy2(ROOT / "range/nginx/default.conf", target / "range/nginx/default.conf")
     shutil.copy2(ROOT / "compose.yaml", target / "compose.yaml")
@@ -83,6 +84,13 @@ async def smoke():
         manager = Orchestrator(settings, store, permissions, provider, telegram, root=source)
         print(f"Disposable Compose project: {manager.project}", flush=True)
         await manager.open()
+        manager._prepare()
+        producer_token = secrets.token_urlsafe(32)
+        registry = state / 'producer-registry' / 'producers.json'
+        records = json.loads(registry.read_text())
+        records.append({'id':'smoke','token':producer_token,'sources':['smoke','attack-sim']})
+        registry.write_text(json.dumps(records))
+        registry.chmod(0o600)
         owned = False
         try:
             runner = CommandRunner()
@@ -101,7 +109,7 @@ async def smoke():
                 for entry in list(manager.logs)[-35:]:
                     print(entry["text"], flush=True)
                 raise RuntimeError(manager.error or "The stack did not become ready")
-            async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=5, headers={"Authorization": "Bearer " + producer_token}) as client:
                 for port in (detection_port, copilot_port, range_port):
                     result = await client.get(f"http://127.0.0.1:{port}/health")
                     assert result.status_code == 200
@@ -139,6 +147,17 @@ async def smoke():
                 result = await asyncio.create_subprocess_exec(sys.executable, "-m", "pytest", str(ROOT / "range/tests"), "-q",
                     env={**os.environ, "API_BASE_URL": f"http://127.0.0.1:{range_port}"})
                 assert await result.wait() == 0
+                for _ in range(20):
+                    arrivals = (await client.get(f"http://127.0.0.1:{detection_port}/events")).json()['items']
+                    produced = [item for item in arrivals if item['source'] == 'api']
+                    if produced:
+                        receipt = (await client.get(f"http://127.0.0.1:{detection_port}/events/{produced[0]['event_id']}/receipt")).json()
+                        assert receipt['producer_id'] == 'range'
+                        break
+                    await asyncio.sleep(0.2)
+                else:
+                    raise AssertionError('Range outbox did not deliver authenticated events')
+
             await manager._command(["restart", "detection-engine"], timeout=60)
             async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
                 for _ in range(30):
@@ -151,6 +170,10 @@ async def smoke():
                     await asyncio.sleep(1)
                 else:
                     raise AssertionError("Registry did not survive container restart")
+            for service, forbidden in [('detection-engine', 'ai-provider.json'), ('copilot-api', 'telegram.json')]:
+                code, _ = await manager._command(['exec', '-T', service, 'python', '-c',
+                    "from pathlib import Path; assert not Path('/run/bantis/" + forbidden + "').exists(); assert not Path('/run/bantis-rules/ai-provider.json').exists()"], timeout=10)
+                assert code == 0
             assert "copilot-worker" not in manager.selected
             assert manager.copilot_token not in json.dumps(manager.snapshot())
             print("PASS: real builds, dependency health, Detection Engine, authenticated Copilot API, Range, event ingestion, and AI disabled", flush=True)

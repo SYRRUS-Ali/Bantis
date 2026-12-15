@@ -1,0 +1,9 @@
+**
+!range/
+!range/api/
+!range/api/requirements.txt
+!range/api/app/
+!range/api/app/**
+!event_delivery/
+!event_delivery/*.py
+**/__pycache__/
