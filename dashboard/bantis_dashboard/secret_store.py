@@ -43,6 +43,7 @@ class SecretStore:
         try:
             if not directory.is_absolute() or not self.key_file.is_absolute():
                 raise ValueError("Absolute storage paths required")
+            directory.mkdir(mode=0o700, exist_ok=True)
             private_directory(directory)
             private_directory(self.key_file.parent)
             if key_file is None and not self.key_file.exists():
@@ -134,6 +135,12 @@ class SecretStore:
         temporary = None
         try:
             cipher = self._cipher()
+            if name == 'permissions' and (self.directory / 'runtime-key').exists():
+                # A failed permission publication must disable consumers, not retain old grants.
+                for service in ('detection', 'copilot'):
+                    directory = self.directory / (service + '-config')
+                    private_directory(directory)
+                    (directory / 'permissions.json').unlink(missing_ok=True)
             payload = json.dumps({"purpose": name, "data": data}).encode()
             envelope = {"version": 2, "ciphertext": cipher.encrypt(payload).decode("ascii")}
             with tempfile.NamedTemporaryFile(mode="w", dir=self.directory, delete=False) as target:
@@ -144,11 +151,45 @@ class SecretStore:
                 os.fsync(target.fileno())
             os.replace(temporary, self.directory / f"{name}.json")
             self._sync_directory(self.directory)
+            if (self.directory / "runtime-key").exists():
+                self.project_runtime()
         except (OSError, ValueError) as exc:
             raise AdminError(503, "Encrypted configuration could not be saved. Check private storage and the original key") from exc
         finally:
             if temporary and os.path.exists(temporary):
                 os.unlink(temporary)
+
+    def project_runtime(self):
+        # Directory mounts observe atomic replacements; each service sees only its documents.
+        key_directory = self.directory / 'runtime-key'
+        key_directory.mkdir(mode=0o700, exist_ok=True)
+        private_directory(key_directory)
+        with tempfile.NamedTemporaryFile(dir=key_directory, delete=False) as target:
+            os.fchmod(target.fileno(), 0o600)
+            target.write(private_read(self.key_file, 128))
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(target.name, key_directory / self.key_file.name)
+        for service, names in {"detection": ("permissions", "telegram"),
+                               "copilot": ("permissions", "ai-provider", "orchestration")}.items():
+            directory = self.directory / (service + "-config")
+            directory.mkdir(mode=0o700, exist_ok=True)
+            private_directory(directory)
+            for name in names:
+                try:
+                    body = private_read(self.directory / f"{name}.json")
+                    if json.loads(body).get("version") != 2:
+                        continue
+                except FileNotFoundError:
+                    continue
+                with tempfile.NamedTemporaryFile(dir=directory, delete=False) as target:
+                    temporary = Path(target.name)
+                    os.fchmod(target.fileno(), 0o600)
+                    target.write(body)
+                    target.flush()
+                    os.fsync(target.fileno())
+                os.replace(temporary, directory / f"{name}.json")
+            self._sync_directory(directory)
 
     def status(self):
         try:

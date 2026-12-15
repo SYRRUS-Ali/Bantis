@@ -175,3 +175,31 @@ def test_missing_external_key_is_not_generated(tmp_path):
     with pytest.raises(AdminError):
         SecretStore(tmp_path, tmp_path / "missing.key")
     assert not (tmp_path / "missing.key").exists()
+
+def test_runtime_projections_separate_service_documents_and_follow_updates(store):
+    store.write('ai-provider', PROVIDER)
+    store.write('telegram', {'version':1,'enabled':False})
+    store.write('permissions', {'version':1,'ai_requests':True})
+    store.project_runtime()
+    detection = store.directory / 'detection-config'
+    copilot = store.directory / 'copilot-config'
+    assert not (detection / 'ai-provider.json').exists()
+    assert not (copilot / 'telegram.json').exists()
+    assert not (detection / 'admin.sqlite3').exists()
+    assert list((store.directory / 'runtime-key').iterdir()) == [store.directory / 'runtime-key' / store.key_file.name]
+    old = (copilot / 'permissions.json').read_bytes()
+    store.write('permissions', {'version':1,'ai_requests':False})
+    assert (copilot / 'permissions.json').read_bytes() != old
+    assert (detection / 'permissions.json').read_bytes() == (copilot / 'permissions.json').read_bytes()
+
+
+def test_failed_permission_save_removes_stale_runtime_grants(store, monkeypatch):
+    store.write('permissions', {'version':1, 'ai_requests':True})
+    store.project_runtime()
+    def fail(*args):
+        raise OSError('fixture publication failure')
+    monkeypatch.setattr(os, 'replace', fail)
+    with pytest.raises(AdminError):
+        store.write('permissions', {'version':1, 'ai_requests':False})
+    assert not (store.directory / 'copilot-config/permissions.json').exists()
+    assert not (store.directory / 'detection-config/permissions.json').exists()
