@@ -22,12 +22,14 @@ def test_diagnostics_are_read_only_and_omit_private_paths(tmp_path):
 
 
 def test_registry_mapping_preserves_parent_and_container_path(tmp_path, monkeypatch):
-    queue = tmp_path / "rules.sqlite3"
+    directory = tmp_path / "rules"
+    directory.mkdir(mode=0o700)
+    queue = directory / "rules.sqlite3"
     queue.touch(mode=0o600)
     monkeypatch.setenv("DETECTION_RULE_REVIEW_QUEUE", str(queue))
     manager = build(tmp_path)
     _, environment = manager._prepare()
-    assert environment["BANTIS_RULE_REVIEW_DIRECTORY"] == str(tmp_path)
+    assert environment["BANTIS_RULE_REVIEW_DIRECTORY"] == str(directory)
     assert environment["BANTIS_RULE_REVIEW_QUEUE"] == "/run/bantis-rules/rules.sqlite3"
     monkeypatch.setenv("DETECTION_RULE_REVIEW_QUEUE", str(tmp_path / "missing"))
     with pytest.raises(AdminError, match="Review queue"):
@@ -61,3 +63,13 @@ def test_old_scheduler_observation_is_stale():
             "last_success_at": "2000-01-01T00:00:00+00:00"}})
     report = inspect_runtime({"PATH": ""}, httpx.MockTransport(serve))
     assert report["detection"]["scheduler"]["observation"] == "stale"
+
+def test_rule_mount_does_not_expose_the_state_directory(tmp_path, monkeypatch):
+    manager = build(tmp_path)
+    _, environment = manager._prepare()
+    assert environment['BANTIS_RULE_REVIEW_DIRECTORY'] != str(manager.store.directory)
+    queue = manager.store.directory / 'rules.sqlite3'
+    queue.touch(mode=0o600)
+    monkeypatch.setenv('DETECTION_RULE_REVIEW_QUEUE', str(queue))
+    with pytest.raises(AdminError, match='dedicated directory'):
+        manager._prepare()

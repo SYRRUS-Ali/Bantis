@@ -11,6 +11,7 @@ import secrets
 import shutil
 import signal
 import stat
+import tempfile
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -258,16 +259,47 @@ class Orchestrator:
             self.selected = ["detection-engine", "copilot-api", *(RANGE if self.settings.orchestration_range else ())]
             if state["ai_requests"] and provider["has_key"]:
                 self.selected.append("copilot-worker")
+        self.store.project_runtime()
+        empty_rules = self.store.directory / "empty-rules"
+        empty_rules.mkdir(mode=0o700, exist_ok=True)
+        private_directory(empty_rules)
+        registry_dir = self.store.directory / 'producer-registry'
+        producer_dir = self.store.directory / 'range-producer'
+        registry_dir.mkdir(mode=0o700, exist_ok=True)
+        private_directory(registry_dir)
+        producer_dir.mkdir(mode=0o700, exist_ok=True)
+        private_directory(producer_dir)
+        (self.store.directory / 'range-delivery').mkdir(mode=0o700, exist_ok=True)
+        private_directory(self.store.directory / 'range-delivery')
+        token_path = producer_dir / 'token'
+        if not token_path.exists():
+            descriptor = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, 'w') as target:
+                target.write(secrets.token_urlsafe(32))
+        token = private_read(token_path).decode().strip()
+        self.redactor.add(token)
+        try:
+            records = json.loads(private_read(registry_dir / 'producers.json'))
+            if not isinstance(records, list) or not any(item.get('id') == 'range' and item.get('token') == token for item in records):
+                raise ValueError('Managed producer registry is invalid')
+        except FileNotFoundError:
+            records = [{"id": "range", "token": token, "sources": ["api"]}]
+        with tempfile.NamedTemporaryFile(mode='w', dir=registry_dir, delete=False) as target:
+            os.fchmod(target.fileno(), 0o600)
+            json.dump(records, target)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(target.name, registry_dir / 'producers.json')
         env = {key: value for key, value in os.environ.items() if key in {
             "PATH", "HOME", "LANG", "USER", "XDG_RUNTIME_DIR", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG",
             "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
         }}
         env.update({"BANTIS_ORCHESTRATION_STATE": str(self.store.directory),
                     "BANTIS_IMAGE_PREFIX": self.project, "BANTIS_RANGE_PORT": str(self.settings.orchestration_range_port),
-                    "BANTIS_ORCHESTRATION_KEY_DIR": str(self.store.key_file.parent),
+                    "BANTIS_ORCHESTRATION_KEY_DIR": str(self.store.directory / "runtime-key"),
                     "BANTIS_ORCHESTRATION_KEY_NAME": self.store.key_file.name,
                     "BANTIS_RUNTIME_UID": str(os.getuid()), "BANTIS_RUNTIME_GID": str(os.getgid()),
-                    "BANTIS_RULE_REVIEW_DIRECTORY": str(self.store.directory),
+                    "BANTIS_RULE_REVIEW_DIRECTORY": str(empty_rules),
                     "COMPOSE_ANSI": "never", "BUILDKIT_PROGRESS": "plain"})
         # Mount the parent directory so SQLite sidecars remain visible after approval.
         queue = os.environ.get("DETECTION_RULE_REVIEW_QUEUE")
@@ -275,6 +307,9 @@ class Orchestrator:
             path = Path(queue)
             if not path.is_absolute() or not path.is_file() or not os.access(path, os.R_OK):
                 raise AdminError(409, "Review queue must be an existing readable absolute file")
+            allowed = {path.name, path.name + '-wal', path.name + '-shm', path.name + '-journal'}
+            if any(item.name not in allowed for item in path.parent.iterdir()):
+                raise AdminError(409, "Review queue requires a dedicated directory containing only its SQLite files")
             env["BANTIS_RULE_REVIEW_DIRECTORY"] = str(path.parent)
             env["BANTIS_RULE_REVIEW_QUEUE"] = "/run/bantis-rules/" + path.name
         for attr, key in (("detection_url", "BANTIS_DETECTION_PORT"), ("copilot_url", "BANTIS_COPILOT_PORT")):
