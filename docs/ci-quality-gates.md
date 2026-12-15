@@ -10,7 +10,7 @@ rollback path.
 
 | Job | Scope |
 | --- | --- |
-| `build` | Range API image build |
+| `build` | Range API image build and producer runtime import smoke check |
 | `test` | Range Ruff, disposable Compose smoke and API tests on Python 3.11–3.14 |
 | `component-test` | Separate Python 3.12 jobs for detection, gaps, recorded analysis and controller unit suites |
 | `attack-sim-test` | Complete simulator suite, including fingerprint-marked tests |
@@ -21,7 +21,7 @@ rollback path.
 | `sast` | Semgrep across all runtime components and deployment files |
 | `secrets-scan` | Gitleaks over Git history with secret values redacted |
 | `dependency-scan` | Every runtime dependency manifest, plus Range and root test dependencies |
-| `ci-contract` | Actionlint, release dependency regressions, artifact filtering and local notification transport |
+| `ci-contract` | Actionlint, release dependency regressions, durable delivery tests, artifact filtering and local notification transport |
 
 `required-checks` runs even after an earlier failure. The actual gate rejects
 missing, extra, failed, cancelled, skipped and unknown results. Every matrix
@@ -110,7 +110,7 @@ Security scans use separate tool environments and public package/advisory access
 ```bash
 python3 -m venv /tmp/bantis-sast
 /tmp/bantis-sast/bin/python -m pip install -r .github/requirements-sast.txt
-/tmp/bantis-sast/bin/semgrep scan --metrics off --disable-version-check --config p/default --config p/python --config p/dockerfile range attack-sim detection-engine gap-detector ai-copilot response-controller dashboard deploy --sarif --output /tmp/bantis-semgrep.sarif --error --strict
+/tmp/bantis-sast/bin/semgrep scan --metrics off --disable-version-check --config p/default --config p/python --config p/dockerfile range attack-sim event_delivery detection-engine gap-detector ai-copilot response-controller dashboard deploy --sarif --output /tmp/bantis-semgrep.sarif --error --strict
 python3 -m venv /tmp/bantis-audit
 /tmp/bantis-audit/bin/python -m pip install -r .github/requirements-audit.txt
 for manifest in range/api/requirements.txt range/tests/requirements.txt tests/requirements.txt attack-sim/requirements.txt detection-engine/requirements.txt ai-copilot/requirements.txt response-controller/requirements.txt dashboard/requirements.txt; do /tmp/bantis-audit/bin/pip-audit -r "$manifest" --strict || exit; done
@@ -121,7 +121,7 @@ for manifest in range/api/requirements.txt range/tests/requirements.txt tests/re
 Local builds do not publish:
 
 ```bash
-docker build -t bantis-range:ci-check range/api
+docker build -f range/api/Dockerfile -t bantis-range:ci-check .
 docker build --target detection -f deploy/Dockerfile -t bantis-detection:ci-check .
 docker build --target copilot -f deploy/Dockerfile -t bantis-copilot:ci-check .
 ```
