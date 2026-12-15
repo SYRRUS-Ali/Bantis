@@ -52,8 +52,10 @@ no rule is disabled globally. Reassess exceptions when callers change.
 
 Raw JUnit stays in runner temporary storage. `test_report.py` exports only
 test/failure/error/skipped counts to seven-day artifacts. Test names, parameters,
-messages and captured output are omitted. Missing/malformed XML fails report
-generation. The release gate writes a job-result table to the Actions summary.
+messages and captured output are omitted. Missing XML emits a warning without a
+fabricated result artifact; inspect the earlier prerequisite failure. Malformed
+XML fails report generation. The release gate writes a job-result table to the
+Actions summary.
 Notifications use result enums, without scanner findings or test output.
 SARIF goes to GitHub Security only for public repositories. Private queues,
 secret stores, environment files and operator archives are not artifact inputs.
@@ -80,7 +82,8 @@ python3 -m venv /tmp/bantis-component
 ```
 
 Replace `ai-copilot` with `detection-engine` or `response-controller` as needed.
-For `gap-detector`, install only the shared test requirements. Dashboard tests
+For `gap-detector`, install `gap-detector/tests/requirements.txt`; its integration
+test starts the Detection Engine and needs that runtime too. Dashboard tests
 install `dashboard/tests/requirements.txt` and run `pytest dashboard/tests`
 from the repository root. Full simulator/root suites may create scratch Git
 commits; see [integration boundaries](../tests/README.md#running) before running

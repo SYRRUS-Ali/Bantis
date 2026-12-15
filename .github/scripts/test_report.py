@@ -20,4 +20,12 @@ def counts(source):
 if __name__ == "__main__":
     output = Path(sys.argv[2])
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(counts(sys.argv[1]), indent=2) + "\n")
+    try:
+        result = counts(sys.argv[1])
+    except FileNotFoundError:
+        print("::warning::No JUnit report was produced; inspect the prerequisite steps above.")
+    except ElementTree.ParseError:
+        print("::error::JUnit report is malformed; numeric results were not exported.")
+        raise SystemExit(1) from None
+    else:
+        output.write_text(json.dumps(result, indent=2) + "\n")

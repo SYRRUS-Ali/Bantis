@@ -177,3 +177,27 @@ def test_notification_reports_required_check_outcomes(tmp_path, state, expected)
     assert completed.returncode == 0
     assert f"status={expected}\n" in output.read_text()
     assert REQUIRED <= set(dependencies("notify"))
+
+@pytest.mark.parametrize("content,expected", [(None, 0), ("<broken", 1)])
+def test_report_handles_missing_and_malformed_xml_without_fake_counts(tmp_path, content, expected):
+    source = tmp_path / "private-source.xml"
+    output = tmp_path / "safe/counts.json"
+    if content is not None:
+        source.write_text(content)
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / ".github/scripts/test_report.py"), str(source), str(output)],
+        capture_output=True, text=True, timeout=5,
+    )
+    assert completed.returncode == expected
+    assert not output.exists()
+    assert "private-source" not in completed.stdout + completed.stderr
+    assert "Traceback" not in completed.stdout + completed.stderr
+
+
+def test_gap_integration_job_installs_the_detection_runtime():
+    manifest = ROOT / "gap-detector/tests/requirements.txt"
+    assert "-r ../../detection-engine/requirements.txt" in manifest.read_text().splitlines()
+    install = next(step for step in JOBS["component-test"]["steps"]
+                   if step.get("name") == "Install isolated component dependencies")
+    assert install["working-directory"] == "${{ matrix.component }}"
+    assert "-r tests/requirements.txt" in install["run"]
