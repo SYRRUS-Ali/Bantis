@@ -12,12 +12,17 @@ import shutil
 import socket
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "dashboard"))
+
+sys.path.insert(0, str(ROOT / "gap-detector"))
+from gap_detector.review_queue import ReviewQueue
+from gap_detector.suggester import _draft
 
 from bantis_dashboard.config import Settings
 from bantis_dashboard.orchestration import CommandRunner, Orchestrator
@@ -68,6 +73,9 @@ async def smoke():
         provider.save(ProviderSave(provider="none"), "smoke")
         telegram = TelegramSetup(state, store=store)
         telegram.save(TelegramSave(enabled=False), "smoke")
+        queue = ReviewQueue(state / "rules" / "review.sqlite3")
+        queue.enqueue({"schema_version": 1, "drafts": [_draft("typosquatting", [])]})
+        os.environ["DETECTION_RULE_REVIEW_QUEUE"] = str(queue.path)
         detection_port, copilot_port, range_port = free_port(), free_port(), free_port()
         settings = Settings(token=secrets.token_urlsafe(32), state_dir=state,
                             detection_url=f"http://127.0.0.1:{detection_port}", copilot_url=f"http://127.0.0.1:{copilot_port}",
@@ -105,6 +113,44 @@ async def smoke():
                          "message": "Disposable orchestration smoke event", "details": {"registry": "untrusted.invalid", "image": "fixture:test"}}
                 assert (await client.post(f"http://127.0.0.1:{detection_port}/events", json=event)).status_code in {200, 201}
                 assert (await client.get(f"http://127.0.0.1:{detection_port}/events")).json()["total"] >= 1
+                assert (await client.get(f"http://127.0.0.1:{detection_port}/coverage")).json()["covered_scenarios"] == 0
+                proposal, = queue.list()
+                queue.decide(proposal["proposal_id"], "approved", reviewer="smoke", reason="Controlled fixture", confidence=0.7)
+                assert (await client.get(f"http://127.0.0.1:{detection_port}/coverage")).json()["covered_scenarios"] == 1
+                event.update(event_id="registry-smoke", source="attack-sim", event_type="attack_scenario_run",
+                             timestamp=datetime.now(timezone.utc).isoformat(), message="Synthetic registry integration event",
+                             details={"scenario": "typosquatting", "status": "failure", "mitre_technique": "T1195.001"})
+                assert (await client.post(f"http://127.0.0.1:{detection_port}/events", json=event)).status_code == 201
+                for _ in range(45):
+                    incidents = (await client.get(f"http://127.0.0.1:{detection_port}/incidents")).json()["items"]
+                    if any("registry-smoke" in item["correlated_event_ids"] for item in incidents):
+                        break
+                    await asyncio.sleep(2)
+                else:
+                    raise AssertionError("Approved fixture rule did not detect its fresh event")
+                print("PASS: container registry visibility, approval and fresh event detection", flush=True)
+                from bantis_dashboard.main import create_app
+                dashboard = create_app(Settings(token="smoke-dashboard-token-with-32-bytes", detection_url=settings.detection_url))
+                async with dashboard.router.lifespan_context(dashboard):
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=dashboard), base_url="http://127.0.0.1:8200") as browser:
+                        signed = await browser.post("/api/session", json={"token": "smoke-dashboard-token-with-32-bytes"}, headers={"Origin": "http://127.0.0.1:8200"})
+                        assert signed.status_code == 200
+                        assert (await browser.get("/api/incidents")).json()["total"] >= 1
+                result = await asyncio.create_subprocess_exec(sys.executable, "-m", "pytest", str(ROOT / "range/tests"), "-q",
+                    env={**os.environ, "API_BASE_URL": f"http://127.0.0.1:{range_port}"})
+                assert await result.wait() == 0
+            await manager._command(["restart", "detection-engine"], timeout=60)
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                for _ in range(30):
+                    try:
+                        coverage = await client.get(f"http://127.0.0.1:{detection_port}/coverage")
+                        if coverage.status_code == 200 and coverage.json()["covered_scenarios"] == 1:
+                            break
+                    except httpx.HTTPError:
+                        pass
+                    await asyncio.sleep(1)
+                else:
+                    raise AssertionError("Registry did not survive container restart")
             assert "copilot-worker" not in manager.selected
             assert manager.copilot_token not in json.dumps(manager.snapshot())
             print("PASS: real builds, dependency health, Detection Engine, authenticated Copilot API, Range, event ingestion, and AI disabled", flush=True)

@@ -267,12 +267,27 @@ class Orchestrator:
                     "BANTIS_ORCHESTRATION_KEY_DIR": str(self.store.key_file.parent),
                     "BANTIS_ORCHESTRATION_KEY_NAME": self.store.key_file.name,
                     "BANTIS_RUNTIME_UID": str(os.getuid()), "BANTIS_RUNTIME_GID": str(os.getgid()),
+                    "BANTIS_RULE_REVIEW_DIRECTORY": str(self.store.directory),
                     "COMPOSE_ANSI": "never", "BUILDKIT_PROGRESS": "plain"})
+        # Mount the parent directory so SQLite sidecars remain visible after approval.
+        queue = os.environ.get("DETECTION_RULE_REVIEW_QUEUE")
+        if queue:
+            path = Path(queue)
+            if not path.is_absolute() or not path.is_file() or not os.access(path, os.R_OK):
+                raise AdminError(409, "Review queue must be an existing readable absolute file")
+            env["BANTIS_RULE_REVIEW_DIRECTORY"] = str(path.parent)
+            env["BANTIS_RULE_REVIEW_QUEUE"] = "/run/bantis-rules/" + path.name
         for attr, key in (("detection_url", "BANTIS_DETECTION_PORT"), ("copilot_url", "BANTIS_COPILOT_PORT")):
             url = urlsplit(getattr(self.settings, attr))
             if url.scheme != "http" or url.hostname not in {"127.0.0.1", "localhost"} or url.path not in {"", "/"}:
                 raise AdminError(409, "Managed service URLs must use HTTP on localhost or 127.0.0.1 without a path")
             env[key] = str(url.port or 80)
+        ports = [env["BANTIS_DETECTION_PORT"], env["BANTIS_COPILOT_PORT"],
+                 str(urlsplit(self.settings.origin).port or 80)]
+        if self.settings.orchestration_range:
+            ports.append(str(self.settings.orchestration_range_port))
+        if len(ports) != len(set(ports)):
+            raise AdminError(409, "Managed services and dashboard must use distinct ports")
         env_file = "/dev/null"
         if any(name in self.selected for name in RANGE):
             env_file = str(self.root / "range" / ".env")

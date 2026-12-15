@@ -58,6 +58,11 @@ services:
       BANTIS_SECRETS_KEY_FILE: "/run/bantis-key/${BANTIS_ORCHESTRATION_KEY_NAME:-.secrets.key}"
     volumes:
       - type: bind
+        source: "${BANTIS_RULE_REVIEW_DIRECTORY:-/nonexistent}"
+        target: /run/bantis-rules
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
         source: "${BANTIS_ORCHESTRATION_STATE:-/nonexistent}/detection-data"
         target: /data
         bind: {create_host_path: false}

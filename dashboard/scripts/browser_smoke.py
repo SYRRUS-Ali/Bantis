@@ -1339,12 +1339,15 @@ def main():
         tempfile.TemporaryDirectory(prefix="bantis-admin-browser-") as admin_dir,
         tempfile.TemporaryDirectory(prefix="bantis-provider-browser-") as provider_fixture_dir,
         ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as upstream,
+        ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as analysis_upstream,
     ):
         audit_path = Path(audit_dir) / "reviews.sqlite3"
         for sequence in range(1, 24):
             append_audit(audit_path, sequence)
         thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         thread.start()
+        analysis_thread = threading.Thread(target=analysis_upstream.serve_forever, daemon=True)
+        analysis_thread.start()
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
@@ -1361,7 +1364,7 @@ def main():
             "DETECTION_ENGINE_URL": f"http://127.0.0.1:{upstream.server_port}",
             "DASHBOARD_POLL_SECONDS": "1",
             "DASHBOARD_AUDIT_PATH": str(audit_path),
-            "COPILOT_API_URL": f"http://127.0.0.1:{upstream.server_port}",
+            "COPILOT_API_URL": f"http://127.0.0.1:{analysis_upstream.server_port}",
             "COPILOT_API_TOKEN": "browser-fixture-copilot-token",
             "GAP_DETECTOR_API_URL": "",
         }
@@ -1584,6 +1587,8 @@ def create_app():
         finally:
             process.terminate()
             process.wait(timeout=5)
+            analysis_upstream.shutdown()
+            analysis_thread.join(timeout=5)
             upstream.shutdown()
             thread.join(timeout=5)
 

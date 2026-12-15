@@ -1,0 +1,63 @@
+import json
+
+import httpx
+import pytest
+
+from bantis_dashboard.diagnostics import inspect_runtime
+from test_orchestration import build
+from bantis_dashboard.admin import AdminError
+
+
+def test_diagnostics_are_read_only_and_omit_private_paths(tmp_path):
+    missing = tmp_path / "private-name"
+    def serve(request):
+        return httpx.Response(503)
+    report = inspect_runtime({"PATH": "", "DASHBOARD_STATE_DIR": str(missing)}, httpx.MockTransport(serve))
+    assert report["docker"] == "missing"
+    assert report["state"] == "missing_or_unreadable"
+    assert report["report"]["status"] == "unconfigured"
+    assert report["detection"]["status"] == "not_ready"
+    assert not missing.exists()
+    assert "private-name" not in json.dumps(report)
+
+
+def test_registry_mapping_preserves_parent_and_container_path(tmp_path, monkeypatch):
+    queue = tmp_path / "rules.sqlite3"
+    queue.touch(mode=0o600)
+    monkeypatch.setenv("DETECTION_RULE_REVIEW_QUEUE", str(queue))
+    manager = build(tmp_path)
+    _, environment = manager._prepare()
+    assert environment["BANTIS_RULE_REVIEW_DIRECTORY"] == str(tmp_path)
+    assert environment["BANTIS_RULE_REVIEW_QUEUE"] == "/run/bantis-rules/rules.sqlite3"
+    monkeypatch.setenv("DETECTION_RULE_REVIEW_QUEUE", str(tmp_path / "missing"))
+    with pytest.raises(AdminError, match="Review queue"):
+        manager._prepare()
+
+
+def test_managed_services_reject_colliding_ports(tmp_path):
+    from dataclasses import replace
+    manager = build(tmp_path)
+    manager.settings = replace(manager.settings, copilot_url=manager.settings.detection_url)
+    with pytest.raises(AdminError, match="distinct ports"):
+        manager._prepare()
+
+
+def test_diagnostics_handle_invalid_upstreams_and_permissions(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir(mode=0o755)
+    def serve(request):
+        return httpx.Response(200, json=["private-response"])
+    report = inspect_runtime({"PATH": "", "DASHBOARD_STATE_DIR": str(state),
+                              "COPILOT_API_URL": "http://user:private@127.0.0.1"}, httpx.MockTransport(serve))
+    assert report["state"] == "invalid_permissions_or_type"
+    assert report["detection"]["status"] == "unavailable_or_invalid_url"
+    assert report["analysis"]["status"] == "unavailable_or_invalid_url"
+    assert "private" not in json.dumps(report)
+
+
+def test_old_scheduler_observation_is_stale():
+    def serve(request):
+        return httpx.Response(200, json={"readiness": "ready", "scheduler": {
+            "last_success_at": "2000-01-01T00:00:00+00:00"}})
+    report = inspect_runtime({"PATH": ""}, httpx.MockTransport(serve))
+    assert report["detection"]["scheduler"]["observation"] == "stale"
