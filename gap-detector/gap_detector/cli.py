@@ -80,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
                                     "detection_url": args.detection_url,
                                     "wait_seconds": None if args.deadline else args.wait_seconds,
                                     "deadline": args.deadline.isoformat() if args.deadline else None}
+                report['delivery_verification'] = client.delivery_status([event['event_id'] for event in events])
+                report['triage_note'] = 'A missing incident alone does not establish a selector gap; verify storage and scheduler observations.'
                 stage = "suggestions"
                 report["rule_suggestions"] = suggest_rules(report)
                 stage = "compliance_coverage"

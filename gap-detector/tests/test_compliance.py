@@ -106,6 +106,7 @@ def test_invalid_report_returns_unavailable_without_leaking(tmp_path, content):
     assert response["body"] == {"error": "Compliance coverage unavailable"}
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_cli_publishes_metric_without_changing_gap_exit_code(tmp_path, monkeypatch, capsys):
     report(tmp_path)
     monkeypatch.setattr(cli.IncidentClient, "incidents", lambda self: [])

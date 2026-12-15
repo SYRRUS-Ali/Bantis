@@ -100,6 +100,7 @@ def test_default_limit(tmp_path, monkeypatch):
     assert ReviewQueue(tmp_path / "queue.db").enqueue(suggestions())["daily_limit"] == 20
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_zero_limit_retains_reports_and_exposes_deferral(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("RULE_PROPOSALS_DAILY_LIMIT", "0")
     report = report_for(tmp_path, event())

@@ -25,7 +25,7 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'detection.db'}",
+    env = {**os.environ, "BANTIS_ALLOW_UNAUTHENTICATED_EVENTS": "true", "DATABASE_URL": f"sqlite:///{tmp_path / 'detection.db'}",
            "CORRELATION_INTERVAL_SECONDS": "0.02",
            "DETECTION_RULE_REVIEW_QUEUE": str(tmp_path / "gaps.json.review.sqlite3")}
     with (tmp_path / "server.log").open("w") as server_log:
@@ -94,9 +94,10 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
             assert runs["dependency"]["incident_ids"] == runs["secret"]["incident_ids"]
             assert runs["lost"]["state"] == runs["isolated"]["state"] == "gap"
             drafts = report["rule_suggestions"]["drafts"]
-            assert {draft["scenario"] for draft in drafts} == {"typosquatting", "compromised-ci-step"}
+            assert {draft["scenario"] for draft in drafts} == {"typosquatting"}
+            assert report["delivery_verification"]["lost"] == "not_stored"
             assert all(draft["enabled"] is False for draft in drafts)
-            assert {event_id for draft in drafts for event_id in draft["evidence"]["event_ids"]} == {"lost", "isolated"}
+            assert {event_id for draft in drafts for event_id in draft["evidence"]["event_ids"]} == {"isolated"}
             offline = tmp_path / "drafts.json"
             result = subprocess.run(
                 [sys.executable, "-m", "gap_detector.suggester", "--report", str(output), "--output", str(offline)],

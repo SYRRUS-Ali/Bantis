@@ -164,6 +164,13 @@ def _draft(scenario: str, runs: list[dict]) -> dict:
 def suggest_rules(report: dict) -> dict:
     """Draft only for missed scenarios with no observed detection in this report."""
     groups = _gap_groups(report)
+    verification = report.get('delivery_verification')
+    if verification is not None:
+        if not isinstance(verification, dict):
+            raise ValueError('Invalid delivery verification')
+        groups = {scenario: [run for run in runs if verification.get(run['event_id']) == 'stored_scheduler_fresh']
+                  for scenario, runs in groups.items()}
+        groups = {scenario: runs for scenario, runs in groups.items() if runs}
     return {"schema_version": 1, "generator": "scenario-to-rule-v1",
             "gap_report_observed_at": report["observed_at"],
             "drafts": [_draft(scenario, groups[scenario]) for scenario in sorted(groups)]}

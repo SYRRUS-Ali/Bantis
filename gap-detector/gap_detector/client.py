@@ -4,6 +4,8 @@ import json
 import math
 from urllib.parse import urlencode, urlsplit
 from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.parse import quote
 
 from .core import validate_incident
 
@@ -48,6 +50,26 @@ class IncidentClient:
             offset += len(items)
             if offset == total:
                 return found
+
+    def delivery_status(self, event_ids):
+        # The operator-selected HTTP(S) base URL is validated in __init__.
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urlopen(self.base_url + '/health', timeout=self.timeout) as response:
+            health = json.load(response)
+        scheduler = health.get('scheduler', {}).get('freshness', 'unsupported')
+        result = {}
+        for event_id in event_ids:
+            try:
+                # The base URL is configured on the host; the event ID is URL-encoded.
+                # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+                with urlopen(self.base_url + '/events/' + quote(event_id, safe='') + '/receipt', timeout=self.timeout) as response:
+                    receipt = json.load(response)
+                result[event_id] = 'stored_scheduler_fresh' if scheduler == 'fresh' and receipt.get('stored') is True else 'scheduler_unverified'
+            except HTTPError as exc:
+                if exc.code != 404:
+                    raise
+                result[event_id] = 'not_stored'
+        return result
 
     def incidents(self) -> list[dict]:
         # The API uses offset pagination. Require two agreeing full scans so an

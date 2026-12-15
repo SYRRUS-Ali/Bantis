@@ -122,6 +122,7 @@ def test_offline_generation_and_review_cli(tmp_path, capsys):
     assert "no rule activated" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_queue_failure_preserves_previous_report(tmp_path, monkeypatch):
     report = report_for(tmp_path, event())
     source, output = tmp_path / "gaps.json", tmp_path / "output.json"
@@ -139,6 +140,7 @@ def test_queue_failure_preserves_previous_report(tmp_path, monkeypatch):
     assert output.read_text() == "previous complete report"
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_queue_paths_cannot_overwrite_inputs_or_outputs(tmp_path):
     source, output = tmp_path / "source", tmp_path / "output"
     for queue in (source, output):

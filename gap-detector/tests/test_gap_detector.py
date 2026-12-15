@@ -166,6 +166,7 @@ def test_invalid_detection_urls(url):
         IncidentClient(url)
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_cli_exit_codes_and_previous_report_survives_failure(tmp_path, capsys, cli_clock):
     path = history(tmp_path, event())
     output = tmp_path / "report.json"
@@ -183,6 +184,7 @@ def test_cli_exit_codes_and_previous_report_survives_failure(tmp_path, capsys, c
         assert cli.main(args + ["--interval", "1"]) == 0
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_watch_recovers_from_failure(tmp_path, cli_clock):
     path = history(tmp_path, event())
     output = tmp_path / "report.json"
@@ -192,6 +194,7 @@ def test_watch_recovers_from_failure(tmp_path, cli_clock):
     assert json.loads(output.read_text())["counts"]["gap"] == 1
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_cli_refuses_to_overwrite_history(tmp_path):
     path = history(tmp_path, event())
     original = path.read_bytes()

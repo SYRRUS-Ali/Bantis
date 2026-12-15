@@ -190,6 +190,7 @@ def test_offline_cli_and_failed_generation_preserve_existing_output(tmp_path, ca
         main(["--report", str(source), "--output", str(source)])
 
 
+@pytest.mark.usefixtures("verified_delivery")
 def test_service_embeds_drafts_and_keeps_gap_exit_code(tmp_path, monkeypatch):
     from unittest.mock import patch
 
