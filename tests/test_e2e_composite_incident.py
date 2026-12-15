@@ -29,6 +29,8 @@ def real_scenarios(tmp_path, monkeypatch):
     def dispatched_fake_run(cmd, **kwargs):
         if cmd[0] == "docker":
             return SimpleNamespace(returncode=1, stdout="", stderr="no matching distribution")
+        if cmd[0] == "git":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         if cmd[0] == "gitleaks":
             return SimpleNamespace(returncode=1, stdout="", stderr="leak:aws-access-token")
         return real_run(cmd, **kwargs)
@@ -42,7 +44,7 @@ def real_scenarios(tmp_path, monkeypatch):
 
 
 def test_real_dependency_and_secret_scenarios_form_one_composite_incident(
-    detection_stack, real_scenarios, monkeypatch
+    detection_stack, real_scenarios, monkeypatch, drain_delivery
 ):
     monkeypatch.setenv("DETECTION_ENGINE_URL", detection_stack.url)
 
@@ -62,6 +64,7 @@ def test_real_dependency_and_secret_scenarios_form_one_composite_incident(
     secret_result = secret_scenario.run()
     secret_scenario.log_result(secret_result)
     secret_scenario.cleanup()
+    drain_delivery()
 
     assert dependency_result.status.value == "failure"
     assert secret_result.status.value == "failure"
@@ -85,7 +88,7 @@ def test_real_dependency_and_secret_scenarios_form_one_composite_incident(
 
 @pytest.mark.parametrize("remove_rule", [False, True], ids=["control", "missing-composite-rule"])
 def test_removed_m3_rule_surfaces_gaps_and_replacement_proposals(
-    detection_stack, real_scenarios, tmp_path, monkeypatch, remove_rule
+    detection_stack, real_scenarios, tmp_path, monkeypatch, remove_rule, drain_delivery
 ):
     from app import correlation
     from app.event_models import EventORM
@@ -112,6 +115,7 @@ def test_removed_m3_rule_surfaces_gaps_and_replacement_proposals(
         logging.getLogger().removeHandler(handler)
         handler.close()
 
+    drain_delivery()
     if remove_rule:
         # Remove only the composite rule for this process; restore it after the test.
         monkeypatch.setattr(correlation, "_find_composite_incidents", lambda events, claimed: [])
@@ -122,7 +126,13 @@ def test_removed_m3_rule_surfaces_gaps_and_replacement_proposals(
         event_ids = {event.event_id for event in stored}
         # A scheduled pass preserves the composite partner hold, preventing the
         # generic burst rule from masking the deliberately removed composite.
-        incidents = correlation.run_correlation(session, now=datetime.now(timezone.utc))
+        from app.main import app
+        from app.scheduler import CorrelationScheduler
+        from sqlalchemy.orm import sessionmaker
+        scheduler = CorrelationScheduler(1, session_factory=sessionmaker(bind=detection_stack.engine, expire_on_commit=False))
+        incidents = scheduler.run_once()
+        monkeypatch.setattr(app.state, 'scheduler', scheduler)
+        monkeypatch.setattr(app.state, 'scheduler_interval', 1)
         assert len(incidents) == (0 if remove_rule else 1)
         if not remove_rule:
             assert incidents[0].pattern == "composite-dependency-secret"
@@ -150,6 +160,7 @@ def test_removed_m3_rule_surfaces_gaps_and_replacement_proposals(
     drafts = report["rule_suggestions"]["drafts"]
     proposals = ReviewQueue(queue_path(output)).list(status=None)
     assert len(drafts) == len(proposals) == (2 if remove_rule else 0)
+    drain_delivery()
     if remove_rule:
         assert {draft["scenario"] for draft in drafts} == {scenario.name for scenario in real_scenarios}
         assert {gap for draft in drafts for gap in draft["evidence"]["gap_ids"]} == {

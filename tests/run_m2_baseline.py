@@ -136,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ["BANTIS_ENV"] = "range-local"
     os.environ["DETECTION_ENGINE_URL"] = _DETECTION_ENGINE_URL
+    os.environ["EVENT_OUTBOX_PATH"] = str(evidence_dir / "delivery.sqlite3")
+    os.environ["BANTIS_ALLOW_UNAUTHENTICATED_EVENTS"] = "true"
 
     server = thread = engine = None
     real_subprocess_run = None
@@ -158,6 +160,14 @@ def main(argv: list[str] | None = None) -> int:
         for scenario_id, result in results.items():
             if result.status.value == "error":
                 failures.append(f"scenario execution error: {scenario_id}")
+
+        delivery_deadline = time.monotonic() + 5
+        while any(getattr(handler, 'outbox', None) and handler.outbox.status().get('pending', 0)
+                  for handler in logging.getLogger().handlers):
+            if time.monotonic() >= delivery_deadline:
+                failures.append('Producer backlog did not drain before comparison')
+                break
+            time.sleep(0.02)
 
         from sqlalchemy.orm import Session
 

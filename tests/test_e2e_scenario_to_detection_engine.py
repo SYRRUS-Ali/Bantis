@@ -6,7 +6,7 @@ sys.path.insert(0, str(_REPO_ROOT / "detection-engine"))
 sys.path.insert(0, str(_REPO_ROOT / "attack-sim"))
 
 
-def test_running_a_scenario_forwards_and_stores_the_event(detection_stack, monkeypatch):
+def test_running_a_scenario_forwards_and_stores_the_event(detection_stack, monkeypatch, drain_delivery):
     monkeypatch.setenv("BANTIS_ENV", "range-local")
     monkeypatch.setenv("DETECTION_ENGINE_URL", detection_stack.url)
 
@@ -19,6 +19,7 @@ def test_running_a_scenario_forwards_and_stores_the_event(detection_stack, monke
     scenario = NoopScenario()
     result = scenario.run()
     scenario.log_result(result)
+    drain_delivery()
 
     from app.event_models import EventORM
     from sqlalchemy.orm import Session

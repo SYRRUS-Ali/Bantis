@@ -69,11 +69,11 @@ external APIs, and do not measure a live model's analysis quality.
 
 ## Running
 
-The full root suite includes `test_e2e_composite_incident.py`, whose secret
-scenario creates real commits in a temporary scratch repository. Some simulator
-unit tests do the same. Run those suites only when scratch Git mutations are
-authorized, from an isolated disposable checkout. The no-commit description
-above applies to the two response-bridge pipeline cases, which mock Git.
+The root composite integration suite controls Docker, Gitleaks and Git subprocess
+results. It preserves real scenario file mutation, HTTP delivery, storage and
+correlation, without creating scratch commits. Some simulator unit tests still
+create actual scratch Git commits; run those only when authorized in an isolated
+disposable checkout.
 
 A subset without scratch commits can be run from the repository root:
 

@@ -61,3 +61,22 @@ def detection_stack(request, tmp_path, monkeypatch):
                 handler.close()
         root.handlers = previous_handlers
         root.setLevel(previous_level)
+
+@pytest.fixture(autouse=True)
+def local_delivery_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("BANTIS_ALLOW_UNAUTHENTICATED_EVENTS", "true")
+    monkeypatch.setenv("EVENT_OUTBOX_PATH", str(tmp_path / "outbox.sqlite3"))
+
+
+@pytest.fixture
+def drain_delivery():
+    def wait():
+        deadline = time.monotonic() + 10
+        while True:
+            handlers = [handler for handler in logging.getLogger().handlers if hasattr(handler, 'outbox')]
+            if not any(handler.outbox.status().get('pending', 0) for handler in handlers):
+                assert not any(handler.outbox.status().get('blocked', 0) for handler in handlers)
+                return
+            assert time.monotonic() < deadline, 'Test producer backlog did not drain'
+            time.sleep(0.02)
+    return wait

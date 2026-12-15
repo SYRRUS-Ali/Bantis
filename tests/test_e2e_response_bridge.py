@@ -60,7 +60,7 @@ def stack(tmp_path, request):
         port = sock.getsockname()[1]
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("RESPONSE_", "BANTIS_", "CORRELATION_"))}
-    env.update(DATABASE_URL=f"sqlite:///{tmp_path}/detection.db",
+    env.update(BANTIS_ALLOW_UNAUTHENTICATED_EVENTS="true", DATABASE_URL=f"sqlite:///{tmp_path}/detection.db",
                CORRELATION_INTERVAL_SECONDS=getattr(request, "param", "0"))
     detection_url = f"http://127.0.0.1:{port}"
     command = ("from app.main import app; from app.db import Base,engine; "
@@ -286,6 +286,10 @@ with patch.object(dependency, "_REQUIREMENTS_FILE", requirements), patch("subpro
         finally:
             scenario.cleanup()
         assert scratch is None or not scratch.exists()
+import logging
+for handler in logging.getLogger().handlers:
+    if hasattr(handler, "outbox"):
+        handler.outbox.deliver_once(os.environ["DETECTION_ENGINE_URL"], "")
 assert requirements.read_text() == original
 assert "docker" in calls and "git" in calls and "gitleaks" in calls
 """
