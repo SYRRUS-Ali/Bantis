@@ -25,9 +25,14 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "BANTIS_ALLOW_UNAUTHENTICATED_EVENTS": "true", "DATABASE_URL": f"sqlite:///{tmp_path / 'detection.db'}",
+    credentials = tmp_path / 'producers.json'
+    token = 'gap-integration-fixture-token-with-32-bytes'
+    credentials.write_text(json.dumps([{'id':'gap-fixture','token':token,'sources':['attack-sim']}]))
+    credentials.chmod(0o600)
+    env = {**os.environ, "DETECTION_PRODUCERS_FILE": str(credentials), "DATABASE_URL": f"sqlite:///{tmp_path / 'detection.db'}",
            "CORRELATION_INTERVAL_SECONDS": "0.02",
            "DETECTION_RULE_REVIEW_QUEUE": str(tmp_path / "gaps.json.review.sqlite3")}
+    env.pop("BANTIS_ALLOW_UNAUTHENTICATED_EVENTS", None)
     with (tmp_path / "server.log").open("w") as server_log:
         server = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
@@ -67,7 +72,7 @@ def test_saved_producer_log_compared_with_real_scheduled_incidents(tmp_path):
                 line = formatter.format(record)
                 lines.append(line)
                 if event_id != "lost":  # producer evidence exists despite a forwarding loss
-                    request = Request(url + "/events", data=line.encode(), headers={"Content-Type": "application/json"})
+                    request = Request(url + "/events", data=line.encode(), headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
                     with urlopen(request, timeout=2) as response:
                         assert response.status == 201
             history = tmp_path / "attack.log"
