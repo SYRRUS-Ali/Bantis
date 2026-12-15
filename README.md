@@ -233,3 +233,5 @@ that produces no M3 incident, record the detection gap, assign remediation,
 and verify the original conditions before closure.
 For service ports, approved-rule mounts, readiness observations and read-only
 host checks, see [Local runtime diagnostics](docs/local-runtime.md).
+Producer credentials, durable outboxes and storage-based gap triage are described
+in [Event delivery](docs/event-delivery.md).

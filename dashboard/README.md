@@ -90,8 +90,8 @@ reports the source as unavailable. No demo incidents are generated.
 | `DASHBOARD_POLL_SECONDS` | `5` | Shared status and event polling interval, from 1 to 300 seconds. |
 
 Keep this foundation bound to loopback. The Detection Engine still has
-unauthenticated routes; a dashboard session does not authenticate event
-producers or close the controller's deployment gates. Remote deployment needs
+unauthenticated read routes. Event producers require separate scoped credentials;
+a dashboard session does not authorize ingestion or controller execution. Remote deployment needs
 TLS, ingress authentication and limits, and authenticated upstream services.
 HTTPS origins cause the session cookie to use `Secure`.
 
