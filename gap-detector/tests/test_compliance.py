@@ -114,3 +114,13 @@ def test_cli_publishes_metric_without_changing_gap_exit_code(tmp_path, monkeypat
     saved = json.loads(path.read_text())
     assert saved["compliance_coverage"]["coverage_percentage"] == 0
     assert json.loads(capsys.readouterr().out)["compliance_coverage_percentage"] == 0
+
+def test_report_health_distinguishes_configuration_and_invalid_data(tmp_path):
+    queue = ReviewQueue(tmp_path / "queue.db")
+    assert request(create_app(queue), "/health")["body"]["report"]["status"] == "unconfigured"
+    path = tmp_path / "missing.json"
+    app = create_app(queue, path)
+    assert request(app, "/health")["body"]["report"]["status"] == "missing_or_unreadable"
+    path.write_text("not JSON")
+    assert request(app, "/health")["body"]["report"]["status"] == "invalid"
+    assert not queue.path.exists()

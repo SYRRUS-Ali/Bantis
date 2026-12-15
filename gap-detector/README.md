@@ -348,13 +348,13 @@ From the repository root:
 
 ```bash
 cd gap-detector
-python -m gap_detector.api --queue /tmp/bantis-purple/gaps.json.review.sqlite3 --port 8200
+python -m gap_detector.api --queue /tmp/bantis-purple/gaps.json.review.sqlite3 --port 8300
 ```
 
 In another terminal:
 
 ```bash
-curl --fail http://127.0.0.1:8200/rules/suggestions/pending
+curl --fail http://127.0.0.1:8300/rules/suggestions/pending
 ```
 
 The response is `{"items": [...]}`, containing full queue records in creation

@@ -16,11 +16,22 @@ def create_app(queue: ReviewQueue, report_path: Path | None = None):
     def app(environ, start_response):
         headers = []
         path = environ["PATH_INFO"]
-        if path not in {"/rules/suggestions/pending", "/coverage/compliance"}:
+        if path not in {"/health", "/rules/suggestions/pending", "/coverage/compliance"}:
             status, result = "404 Not Found", {"error": "Not found"}
         elif environ["REQUEST_METHOD"] != "GET":
             status, result = "405 Method Not Allowed", {"error": "Method not allowed"}
             headers.append(("Allow", "GET"))
+        elif path == "/health":
+            report = {"status": "unconfigured", "observed_at": None}
+            if report_path is not None:
+                try:
+                    saved = compliance_coverage(json.loads(Path(report_path).read_text()))
+                    report = {"status": "ready", "observed_at": saved.get("observed_at")}
+                except OSError:
+                    report["status"] = "missing_or_unreadable"
+                except (ValueError, TypeError, AttributeError):
+                    report["status"] = "invalid"
+            status, result = "200 OK", {"status": "ok", "report": report}
         elif path == "/coverage/compliance":
             try:
                 if report_path is None:
@@ -47,7 +58,7 @@ def create_app(queue: ReviewQueue, report_path: Path | None = None):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Serve pending proposals and mapped detection coverage on loopback.")
     parser.add_argument("--queue", required=True, type=Path)
-    parser.add_argument("--port", type=int, default=8200)
+    parser.add_argument("--port", type=int, default=8300)
     parser.add_argument("--report", type=Path, help="Saved gap report for /coverage/compliance")
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
