@@ -231,3 +231,5 @@ For installation and component-specific run commands, use the linked READMEs. De
 Use the [Purple Team loop](docs/purple-team-loop.md) to review an M2 scenario
 that produces no M3 incident, record the detection gap, assign remediation,
 and verify the original conditions before closure.
+For service ports, approved-rule mounts, readiness observations and read-only
+host checks, see [Local runtime diagnostics](docs/local-runtime.md).
