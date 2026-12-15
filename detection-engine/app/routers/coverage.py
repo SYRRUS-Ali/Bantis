@@ -1,9 +1,9 @@
 """Configured standalone M2 coverage, independent of historical incident counts."""
 
-from fastapi import APIRouter, Response
+from fastapi import HTTPException, APIRouter, Response
 from pydantic import BaseModel
 
-from app.approved_rules import M2_SCENARIOS, load_approved_rules
+from app.approved_rules import M2_SCENARIOS, load_approved_rules, registry_status
 
 router = APIRouter(prefix="/coverage", tags=["coverage"])
 
@@ -32,6 +32,8 @@ def get_coverage(response: Response) -> CoverageOut:
     """
     response.headers["Cache-Control"] = "no-store"
     rules = load_approved_rules()
+    if registry_status()["status"] == "invalid_or_unreadable":
+        raise HTTPException(503, "Approved rule registry invalid or unreadable")
     scenarios = []
     for scenario in M2_SCENARIOS:
         rule_ids = sorted({rule["rule_id"] for rule in rules if rule["scenario"] == scenario})

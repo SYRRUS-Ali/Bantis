@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 from collections.abc import Callable
@@ -22,13 +23,14 @@ def interval_from_env() -> float:
     """CORRELATION_INTERVAL_SECONDS; 0 turns scheduled correlation off."""
     raw = os.environ.get("CORRELATION_INTERVAL_SECONDS") or str(DEFAULT_INTERVAL_SECONDS)
     interval = float(raw)
-    if interval < 0:
+    if not math.isfinite(interval) or interval < 0:
         raise ValueError(f"CORRELATION_INTERVAL_SECONDS must be >= 0, got {raw!r}")
     return interval
 
 
 class CorrelationScheduler:
     def __init__(self, interval_seconds: float, session_factory: Callable[[], Session] = SessionLocal) -> None:
+        self.last_success_at = None
         self._interval = interval_seconds
         self._session_factory = session_factory
         self._stop = threading.Event()
@@ -40,6 +42,7 @@ class CorrelationScheduler:
             deliver_pending_critical_alerts(session)
         for incident in incidents:
             logger.info("incident %s formed: %s (%s)", incident.incident_id, incident.pattern, incident.severity)
+        self.last_success_at = datetime.now(timezone.utc).isoformat()
         return incidents
 
     def _loop(self) -> None:

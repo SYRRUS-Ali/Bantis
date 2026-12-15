@@ -8,6 +8,7 @@ import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +22,18 @@ _TECHNIQUES = {
 M2_SCENARIOS = tuple(sorted(_TECHNIQUES))
 
 
+observation = {"status": "unconfigured", "observed_at": None, "last_success_at": None}
+
+
+def registry_status():
+    return dict(observation)
+
+
 def load_approved_rules() -> list[dict]:
     path = os.environ.get("DETECTION_RULE_REVIEW_QUEUE")
+    observation["observed_at"] = datetime.now(timezone.utc).isoformat()
     if not path:
+        observation["status"] = "unconfigured"
         return []
     try:
         uri = Path(path).resolve().as_uri() + "?mode=ro"
@@ -42,8 +52,10 @@ def load_approved_rules() -> list[dict]:
                     or not 0 <= rule["confidence"] <= 1):
                 raise ValueError("unsupported active rule")
             rules.append(rule)
+        observation.update(status="ready", last_success_at=observation["observed_at"])
         return rules
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
         # Registry failures must not disable built-in detection or retain stale rules.
+        observation["status"] = "invalid_or_unreadable"
         logger.warning("Approved rule registry unavailable or invalid; using built-in rules only")
         return []

@@ -1,9 +1,11 @@
 import logging
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.db import init_db
+from app.approved_rules import load_approved_rules, registry_status
 from app.routers import coverage, events, incidents
 from app.scheduler import CorrelationScheduler, interval_from_env
 
@@ -25,6 +27,8 @@ async def lifespan(app: FastAPI):
     init_db()
     interval = interval_from_env()
     scheduler = CorrelationScheduler(interval) if interval > 0 else None
+    app.state.scheduler = scheduler
+    app.state.scheduler_interval = interval
     if scheduler is not None:
         scheduler.start()
     try:
@@ -42,5 +46,18 @@ app.include_router(coverage.router)
 
 
 @app.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+def health_check() -> dict:
+    load_approved_rules()
+    registry = registry_status()
+    scheduler = getattr(app.state, "scheduler", None)
+    last_success = scheduler.last_success_at if scheduler else None
+    freshness = "disabled" if scheduler is None else "unobserved"
+    if last_success:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(last_success)).total_seconds()
+        freshness = "fresh" if age <= max(30, app.state.scheduler_interval * 3) else "stale"
+    return {"status": "ok", "readiness": "degraded" if registry["status"] == "invalid_or_unreadable" else "ready",
+            "registry": registry,
+            "scheduler": {"enabled": scheduler is not None,
+                          "interval_seconds": getattr(app.state, "scheduler_interval", None),
+                          "freshness": freshness,
+                          "last_success_at": scheduler.last_success_at if scheduler else None}}

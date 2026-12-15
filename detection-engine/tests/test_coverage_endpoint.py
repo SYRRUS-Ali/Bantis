@@ -54,5 +54,5 @@ def test_live_registry_changes_update_percentage(tmp_path, monkeypatch, count):
 def test_unavailable_registry_does_not_claim_coverage(tmp_path, monkeypatch):
     path = tmp_path / "missing.db"
     monkeypatch.setenv("DETECTION_RULE_REVIEW_QUEUE", str(path))
-    assert TestClient(app).get("/coverage").json()["covered_scenarios"] == 0
+    assert TestClient(app).get("/coverage").status_code == 503
     assert not path.exists()
