@@ -102,6 +102,18 @@ class FixtureHandler(BaseHTTPRequestHandler):
         ]
         if self.archived_incidents is not None:
             incidents = [item["incident"] for item in self.archived_incidents]
+        if url.path == '/archive/events' or url.path.endswith('/evidence'):
+            params = parse_qs(url.query)
+            offset = int(params.get('cursor', ['0'])[0])
+            count = 601
+            self.send_json({'total':count,'limit':100,'snapshot':601,
+                'next_cursor':str(offset+100) if offset+100 < count else None,
+                'retention':{'exported_events':4},
+                'items':[{'event_id':f'archive-{index:04d}', 'timestamp':'2001-01-01T00:00:00.123456Z',
+                    'received_at':'2026-01-01T00:00:00.654321Z','level':'INFO','logger':'archive-fixture',
+                    'source':'synthetic-archive','event_type':'fixture','details':{},'message':'Private fixture body'}
+                    for index in range(offset,min(offset+100,count))]})
+            return
         if url.path == "/events":
             limit = int(parse_qs(url.query).get("limit", [500])[0])
             payload = {
@@ -756,6 +768,32 @@ def check_unclassified_mapping(page, screenshots):
             page.keyboard.press("Escape")
     finally:
         FixtureHandler.incident_techniques = ["T1195.001"]
+
+
+def check_archive_pages(page):
+    page.get_by_role('link', name='Live feed').click()
+    page.locator('#archive-open').click()
+    expect(page.locator('#archive-page')).to_contain_text('601 retained')
+    expect(page.locator('#archive-rows tr')).to_have_count(100)
+    expect(page.locator('#archive-rows tr').first).to_contain_text('archive-0000')
+    expect(page.locator('#archive-rows tr').first).to_contain_text('.123456 UTC')
+    page.locator('#archive-next').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#archive-page')).to_contain_text('Page 2')
+    expect(page.locator('#archive-rows tr').first).to_contain_text('archive-0100')
+    page.locator('#archive-previous').click()
+    expect(page.locator('#archive-rows tr').first).to_contain_text('archive-0000')
+    page.locator('#archive-incident').fill('incident-0')
+    page.locator('#archive-open').click()
+    expect(page.locator('#archive-page')).to_contain_text('Page 1')
+    FixtureHandler.available = False
+    try:
+        page.locator('#archive-open').click()
+        expect(page.locator('#archive-notice')).to_contain_text('Previous page is stale')
+        expect(page.locator('#archive-rows tr')).to_have_count(100)
+    finally:
+        FixtureHandler.available = True
+    print('PASS: paged archive fixture: 601 events, microseconds, keyboard, incident scope and stale reads')
 
 
 def check_live_feed(page, screenshots):
@@ -1562,6 +1600,7 @@ def create_app():
                 check_incidents(page, args.screenshots)
                 check_unclassified_mapping(page, args.screenshots)
                 check_live_feed(page, args.screenshots)
+                check_archive_pages(page)
                 check_audit_log(page, audit_path, args.screenshots)
                 check_archived_timelines(page, args.incident_archive, args.screenshots)
                 page.get_by_role("button", name="Sign out").click()

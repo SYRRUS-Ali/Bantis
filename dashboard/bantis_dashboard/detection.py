@@ -171,6 +171,21 @@ class LiveEventPage(BaseModel):
         )
 
 
+class ArchiveRetention(BaseModel):
+    exported_events: int = Field(ge=0)
+    scope: Literal['online_retained_only'] = 'online_retained_only'
+
+
+class ArchivePage(BaseModel):
+    items: list[LiveEvent] = Field(max_length=200)
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1, le=200)
+    next_cursor: str | None = Field(default=None, max_length=2048)
+    snapshot: int = Field(ge=0)
+    retention: ArchiveRetention
+    missing_event_count: int | None = Field(default=None, ge=0)
+
+
 class UpstreamError(Exception):
     def __init__(self, status: int, message: str):
         self.status = status
@@ -186,7 +201,13 @@ class DetectionClient:
         try:
             async with self.client.stream("GET", path, params=params) as response:
                 if response.status_code == 404:
+                    if path == 'archive/events':
+                        raise UpstreamError(503, 'Detection Engine archive API is unavailable; upgrade the engine')
                     raise UpstreamError(404, "Incident not found")
+                if response.status_code == 413 and path.endswith('/events'):
+                    raise UpstreamError(413, 'Large incident evidence requires paged archive browsing')
+                if response.status_code == 409 and (path == 'archive/events' or path.endswith('/evidence')):
+                    raise UpstreamError(409, 'Archive snapshot changed; open a new snapshot')
                 if response.status_code != 200:
                     raise UpstreamError(503, "Detection Engine is unavailable")
                 content = bytearray()
@@ -229,6 +250,16 @@ class DetectionClient:
             raise UpstreamError(
                 502, "Detection Engine returned invalid incident data"
             ) from exc
+
+    async def archive_page(self, *, incident_id=None, cursor=None):
+        path = f'incidents/{quote(incident_id, safe="")}/evidence' if incident_id else 'archive/events'
+        try:
+            result = ArchivePage.model_validate(await self.get(path, {'limit':100, **({'cursor':cursor} if cursor else {})}))
+            if len({item.event_id for item in result.items}) != len(result.items):
+                raise ValueError('Repeated archive event IDs')
+            return result
+        except (ValidationError, ValueError) as exc:
+            raise UpstreamError(502, 'Detection Engine returned invalid archive data') from exc
 
     async def evidence(self, incident_id: str) -> list[Evidence]:
         raw = await self.get(f"incidents/{quote(incident_id, safe='')}/events")

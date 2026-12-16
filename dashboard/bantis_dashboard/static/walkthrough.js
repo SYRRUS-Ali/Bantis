@@ -310,6 +310,11 @@ function renderWalkthrough() {
       content.append(node("p", "The live feed is a bounded window. Missing events are listed separately from persisted incident evidence."));
       source("Live event window", stages.events.live, walkthroughEvents);
       source("Persisted incident evidence", stages.events.evidence, walkthroughEvents);
+      if (stages.events.evidence.status === "unavailable") {
+        const link = node("a", "Browse paged incident evidence", "secondary");
+        link.href = `/live-feed?incident=${encodeURIComponent(walkthrough.id)}#archive-title`;
+        content.append(link);
+      }
       break;
     case "incident":
       source("Detected incident", stages.incident, (section, incident) => {

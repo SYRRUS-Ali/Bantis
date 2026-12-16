@@ -501,6 +501,11 @@ def create_app(
     async def walkthrough(request: Request, incident_id: str):
         return await aggregate(request.app.state, incident_id, controller, audit_reader)
 
+    @app.get('/api/archive/events', dependencies=[Depends(authenticated)])
+    async def archive_page(request: Request, incident_id: str | None = Query(None, max_length=256),
+                           cursor: str | None = Query(None, max_length=2048)):
+        return await request.app.state.detection.archive_page(incident_id=incident_id, cursor=cursor)
+
     @app.get(
         "/api/incidents/{incident_id}/events", dependencies=[Depends(authenticated)]
     )

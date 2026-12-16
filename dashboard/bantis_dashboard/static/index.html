@@ -221,6 +221,19 @@
           <div class="table-scroll"><table><caption class="sr-only">Recent incoming events, ordered by receipt time. Open an event to inspect selected fields.</caption><thead><tr><th scope="col">Received (UTC)</th><th scope="col">Level</th><th scope="col">Source</th><th scope="col">Event / ID</th><th scope="col">Selected details</th></tr></thead><tbody id="live-rows"></tbody></table></div>
           <div class="pagination"><span id="live-window">No event data loaded</span><span id="live-pending" aria-live="polite"></span></div>
         </div>
+        <section class="analysis-panel" aria-labelledby="archive-title">
+          <h2 id="archive-title">Retained event archive</h2>
+          <p>Browse a stable snapshot beyond the live window. Optional incident ID selects its evidence. Refresh to include newer arrivals.</p>
+          <form id="archive-form"><label for="archive-incident">Incident ID (optional)</label>
+            <input id="archive-incident" maxlength="256" autocomplete="off">
+            <button id="archive-open" type="submit" class="secondary">Open snapshot</button></form>
+          <p id="archive-notice" role="status" aria-live="polite">No archive snapshot loaded.</p>
+          <div class="table-scroll"><table><caption class="sr-only">Retained events in event-time and event-ID order</caption>
+            <thead><tr><th>Event time (UTC)</th><th>Receipt time (UTC)</th><th>Event ID</th><th>Source / type</th></tr></thead>
+            <tbody id="archive-rows"></tbody></table></div>
+          <div class="pagination"><button id="archive-previous" type="button" class="secondary" disabled>Previous archive page</button>
+            <span id="archive-page">No page loaded</span><button id="archive-next" type="button" class="secondary" disabled>Next archive page</button></div>
+        </section>
         <section class="capability-note"><span aria-hidden="true">↳</span><div><h2>Inspect the signal. Keep its context.</h2><p>Pausing freezes this display while updates continue to arrive. Clearing only resets this view. Raw messages and tool output are omitted; selected fields are available in event details.</p></div></section>
       </section>
       <section id="audit-log-view" hidden aria-labelledby="audit-title">

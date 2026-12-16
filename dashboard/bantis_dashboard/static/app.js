@@ -1,6 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const archiveState = { request: 0, history: [null], index: 0, next: null, scope: "", busy: false, loaded: false };
 const access = { mode: "loading", setupBusy: false };
 const isSetup = location.pathname === "/setup";
 const providerState = { request: 0, testId: null, busy: false, loaded: false };
@@ -72,6 +73,10 @@ function stopSocket() {
   if (state.socket) { state.socket.onclose = null; state.socket.close(); state.socket = null; }
 }
 function signedOut() {
+  archiveState.request++; archiveState.loaded = false; archiveState.scope = ""; archiveState.busy = false; archiveState.next = null; archiveState.history = [null]; archiveState.index = 0;
+  $("archive-page").textContent = "No page loaded"; $("archive-incident").value = "";
+  $("archive-rows").replaceChildren(); $("archive-notice").textContent = "No archive snapshot loaded.";
+  $("archive-next").disabled = true; $("archive-previous").disabled = true; $("archive-open").disabled = false; $("archive-incident").disabled = false;
   stopServiceStream(); servicesState.request++; servicesState.visible = false;
   servicesState.busy = false; servicesState.epoch = null; servicesState.sequence = 0; servicesState.revision = -1; servicesState.statusFailed = false;
   servicesState.lines = []; servicesState.snapshot = null; servicesState.paused = false; servicesState.gap = false;
@@ -1185,3 +1190,43 @@ $("audit-next").addEventListener("click", () => { auditLog.offset += auditLog.li
   if (!await loadAccess() || access.mode === "setup") return;
   try { await api("/api/session"); await activate(); } catch {}
 })();
+
+async function loadArchive(cursor, index, reset = false) {
+  if (archiveState.busy || !state.active) return;
+  const request = ++archiveState.request;
+  const scope = reset ? $("archive-incident").value.trim() : archiveState.scope;
+  archiveState.busy = true;
+  for (const id of ["archive-open", "archive-next", "archive-previous", "archive-incident"]) $(id).disabled = true;
+  $("archive-notice").textContent = "Loading retained evidence…";
+  try {
+    const params = new URLSearchParams();
+    if (scope) params.set("incident_id", scope);
+    if (cursor) params.set("cursor", cursor);
+    const page = await api(`/api/archive/events?${params}`);
+    if (request !== archiveState.request || !state.active) return;
+    if (reset) archiveState.history = [null];
+    else archiveState.history[index] = cursor;
+    archiveState.loaded = true; archiveState.scope = scope; archiveState.index = index; archiveState.next = page.next_cursor;
+    $("archive-rows").replaceChildren(...page.items.map((event) => {
+      const row = node("tr");
+      row.append(node("td", timelineTime(event.timestamp)), node("td", timelineTime(event.received_at)),
+        node("td", event.event_id), node("td", `${event.source} / ${event.event_type}`));
+      return row;
+    }));
+    $("archive-page").textContent = `Page ${index + 1} · ${page.items.length} events · ${page.total} retained in snapshot`;
+    $("archive-notice").textContent = `Snapshot ${page.snapshot}. Online retained evidence only; ${page.retention.exported_events} events exported by retention. No events are emitted by browsing.${page.missing_event_count === null || page.missing_event_count === undefined ? "" : ` Missing incident evidence: ${page.missing_event_count}.`}`;
+  } catch (error) {
+    if (request === archiveState.request && state.active) $("archive-notice").textContent = `Archive unavailable. ${archiveState.loaded ? "Previous page is stale." : "No archive page loaded."} ${error.message}`;
+  } finally {
+    if (request === archiveState.request) {
+      archiveState.busy = false; $("archive-open").disabled = false; $("archive-incident").disabled = false;
+      $("archive-next").disabled = !archiveState.next; $("archive-previous").disabled = archiveState.index === 0;
+    }
+  }
+}
+$("archive-form").addEventListener("submit", (event) => { event.preventDefault(); loadArchive(null, 0, true); });
+$("archive-next").addEventListener("click", () => loadArchive(archiveState.next, archiveState.index + 1));
+$("archive-previous").addEventListener("click", () => loadArchive(archiveState.history[archiveState.index - 1], archiveState.index - 1));
+
+const requestedArchiveIncident = new URLSearchParams(location.search).get("incident");
+if (isLiveFeed && requestedArchiveIncident) $("archive-incident").value = requestedArchiveIncident.slice(0, 256);
