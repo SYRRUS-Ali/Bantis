@@ -73,3 +73,11 @@ def test_rule_mount_does_not_expose_the_state_directory(tmp_path, monkeypatch):
     monkeypatch.setenv('DETECTION_RULE_REVIEW_QUEUE', str(queue))
     with pytest.raises(AdminError, match='dedicated directory'):
         manager._prepare()
+
+def test_managed_candidate_budget_is_explicit_and_validated(tmp_path,monkeypatch):
+    manager=build(tmp_path)
+    monkeypatch.setenv('CORRELATION_CANDIDATE_LIMIT','2500')
+    assert manager._prepare()[1]['CORRELATION_CANDIDATE_LIMIT'] == '2500'
+    monkeypatch.setenv('CORRELATION_CANDIDATE_LIMIT','10001')
+    with pytest.raises(AdminError,match='candidate limit'):
+        manager._prepare()

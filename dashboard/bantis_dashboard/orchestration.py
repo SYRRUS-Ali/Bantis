@@ -323,6 +323,13 @@ class Orchestrator:
             ports.append(str(self.settings.orchestration_range_port))
         if len(ports) != len(set(ports)):
             raise AdminError(409, "Managed services and dashboard must use distinct ports")
+        try:
+            candidate_limit = int(os.environ.get('CORRELATION_CANDIDATE_LIMIT', '2000'))
+        except ValueError:
+            raise AdminError(409, 'Correlation candidate limit must be an integer from 1 to 10000') from None
+        if not 1 <= candidate_limit <= 10000:
+            raise AdminError(409, 'Correlation candidate limit must be an integer from 1 to 10000')
+        env['CORRELATION_CANDIDATE_LIMIT'] = str(candidate_limit)
         env_file = "/dev/null"
         if any(name in self.selected for name in RANGE):
             env_file = str(self.root / "range" / ".env")

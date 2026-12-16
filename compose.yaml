@@ -53,6 +53,8 @@ services:
     init: true
     environment:
       DATABASE_URL: sqlite:////data/events.db
+      DETECTION_ARCHIVE_DIR: /data/archive
+      CORRELATION_CANDIDATE_LIMIT: "${CORRELATION_CANDIDATE_LIMIT:-2000}"
       DETECTION_PRODUCERS_FILE: /run/bantis-producers/producers.json
       DETECTION_RULE_REVIEW_QUEUE: "${BANTIS_RULE_REVIEW_QUEUE:-}"
       BANTIS_ORCHESTRATION_STATE: /run/bantis
