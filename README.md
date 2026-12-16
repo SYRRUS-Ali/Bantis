@@ -235,3 +235,6 @@ For service ports, approved-rule mounts, readiness observations and read-only
 host checks, see [Local runtime diagnostics](docs/local-runtime.md).
 Producer credentials, durable outboxes and storage-based gap triage are described
 in [Event delivery](docs/event-delivery.md).
+[Storage lifecycle](docs/storage-lifecycle.md) covers candidate budgets, schema
+upgrades, protected retention and the paged archive in Live feed. Reproducible
+measurements are recorded in [Storage performance](docs/storage-performance.md).

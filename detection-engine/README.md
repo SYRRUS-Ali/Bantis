@@ -518,3 +518,11 @@ These rules run after built-in grouped rules, respect the scheduled composite
 partner hold, and persist incidents through the existing event claims. Leaving
 the variable unset preserves built-in detection. Registry read or validation
 failures log a warning and use built-in rules only for that pass.
+## Bounded storage work
+
+Correlation now uses persistent candidate membership and versioned additive
+schema upgrades. Online archive/evidence endpoints page beyond the live window;
+retention is explicit and protects pending candidates, claims and holds. See
+[Storage lifecycle](../docs/storage-lifecycle.md) and the
+[measured performance report](../docs/storage-performance.md) for upgrade,
+maintenance, overload and verification commands.

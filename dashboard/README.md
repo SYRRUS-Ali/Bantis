@@ -885,3 +885,11 @@ legacy migration, cross-document substitution, request enforcement, revocation,
 and in-flight test invalidation. All tests use disposable state and fixture
 external APIs. Run them with `range/.venv/bin/python -m pytest dashboard/tests -q`
 from the repository root.
+## Retained event archive
+
+Open **Live feed → Retained event archive** to browse a fenced snapshot beyond
+500 recent arrivals. Optionally enter an incident ID to page its evidence.
+Previous/Next render one page at a time and preserve UTC microseconds. New
+arrivals appear after opening a fresh snapshot. Failed reads retain visibly stale
+rows; retention changing the snapshot requires refresh. Large timeline evidence
+links to this browser. See [Storage lifecycle](../docs/storage-lifecycle.md).
