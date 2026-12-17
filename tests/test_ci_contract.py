@@ -100,7 +100,7 @@ def test_triggers_and_manual_rollback_remain_separate():
         assert triggers[event]["branches"] == ["main"]
         assert ".github/**" in triggers[event]["paths"]
         for component in ("range", "attack-sim", "detection-engine", "gap-detector",
-                          "ai-copilot", "response-controller", "dashboard", "tests"):
+                          "ai-copilot", "response-controller", "dashboard", "recovery", "tests"):
             assert component + "/**" in triggers[event]["paths"]
     for name in REQUIRED:
         assert JOBS[name]["if"] == "github.event_name != 'workflow_dispatch'"
@@ -122,7 +122,7 @@ def test_runtime_coverage_and_image_release_contract():
     assert "range/api/requirements.txt" in manifests
     scan = next(step["run"] for step in JOBS["sast"]["steps"] if step.get("name") == "Run Semgrep scan")
     for component in ("range", "attack-sim", "detection-engine", "gap-detector",
-                      "ai-copilot", "response-controller", "dashboard", "deploy"):
+                      "ai-copilot", "response-controller", "dashboard", "recovery", "deploy"):
         assert component in scan.split()
     syntax = JOBS["dashboard-test"]["steps"][-3]["run"]
     assert "node --check dashboard/bantis_dashboard/static/app.js" in syntax
