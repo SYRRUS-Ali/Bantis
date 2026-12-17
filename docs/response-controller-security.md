@@ -121,12 +121,15 @@ not repair permissions on an existing database or configure deployment users.
 
 ### Recovery and approval invalidation
 
-There is no authenticated `resume` command. Stops do not globally revoke stored
-approvals; pending partial approvals can survive a stop. Manual recovery must
-inspect those approvals before restoring execution. A rollback cannot undo
-downstream releases, and legacy executions without snapshots need manual
-reconciliation. Future irreversible or catalog-only actions do not acquire a
-safe compensation merely by being listed in `UNDO`.
+Authenticated `resume` requires an unchanged recovery inspection, the separate
+operator secret, explicit pending approval invalidation and reconciliation of
+every uncertain attempt. It requires dry-run configuration and lowers only to
+`auto-off`, keeping model calls off. Attempt markers and historical approval
+records are preserved. Stop engagement alone does not erase partial approvals;
+the authenticated resumption transaction invalidates their active rows.
+See the [recovery runbook](recovery-runbook.md) for private exports, checkpoints,
+clean restore and operator checks. A rollback cannot undo downstream releases;
+legacy executions without snapshots still need manual reconciliation.
 
 ## Operator verification
 
@@ -148,8 +151,9 @@ python3 cli.py audit-verify --expected-head "$TRUSTED_HEAD"
 ```
 
 `TRUSTED_HEAD` must be the saved head for the checkpoint being compared. An
-exact-head mismatch also occurs after legitimate appends; reconcile those events
-with the trusted checkpoint record rather than declaring all mismatches attacks.
+exact-head mismatch also occurs after legitimate appends. Prefer
+`audit-verify --checkpoint /absolute/private/boundary.json` to verify a saved
+sequence/hash boundary while accepting valid later appends.
 For a deployment drill, engage `python3 cli.py emergency-stop`, verify execution
 off and AI off with `status`, and confirm a pending action cannot mutate the
 target. Recovery remains a deliberate manual operation documented in the

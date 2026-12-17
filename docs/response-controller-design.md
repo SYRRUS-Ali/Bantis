@@ -247,7 +247,8 @@ checkpoint retention and external anchoring remain required by G2.
 tripwires. The stronger level wins; AI-off flags are combined. Missing or corrupt
 operator state, or an unreadable or corrupt existing tripwire, fails closed to
 execution off and AI off. An absent tripwire is normal. Writers use atomic file
-replacement and a directory lock; their APIs cannot lower an existing stop.
+replacement, fsync and a directory lock. Stop-engagement APIs cannot lower an
+existing stop; authenticated recovery uses the separate review path below.
 
 Guards recheck before effectful steps, not every read-only request. A remote call
 already in flight may finish. `python3 cli.py emergency-stop` sets execution off
@@ -256,12 +257,13 @@ Stopping precedes its audit attempt: a nonzero exit can mean the stop succeeded
 but auditing failed. A writable state directory is still required. If even the
 tripwire cannot be persisted, a critical log cannot guarantee a durable stop.
 
-There is **no authenticated `resume` command yet**. Manual recovery is described
-in the component guide. A stop does not globally invalidate stored approvals;
-pending partial approvals can remain. Inspect targets and incomplete attempts,
-review or dismiss pending approvals, and create fresh proposals as needed before
-restoring execution. Authenticated resume with automatic approval invalidation
-remains planned.
+Authenticated `resume` now requires a sequence/hash checkpoint, an unchanged
+recovery inspection, operator authentication, explicit pending approval
+invalidation and reconciliation of uncertain attempt sequences. The command
+requires dry-run configuration and resumes only to `auto-off`, with model calls
+off. Attempt markers are preserved, so recovery cannot replay attempted effects.
+See the [recovery runbook](recovery-runbook.md). Independent checkpoint custody
+and whole-deployment restore drills remain operator responsibilities.
 
 Implemented tripwires cover automatic rate exhaustion, execution and post-check
 failures, audit write/integrity failures on the execution path, and a corrupt

@@ -27,8 +27,8 @@ the matching Copilot decision-log recommendation as review context.
 Executed holds and hold releases can be rolled back through a separate,
 authenticated proposal that restores their saved prior state.
 
-**What doesn't:** external anchoring of the action log (G2), the approver-authenticated `resume`
-command, and the other four actions. Nothing is enabled by
+**What doesn't:** provisioned independent audit custody (G2), whole-lab restore
+automation, and the other four actions. Nothing is enabled by
 default and the default mode is dry run. **Don't enable anything live
 until the gates in the design are met** — above all G1, authenticated
 ingestion in detection-engine: until then, anyone who can post an event
@@ -443,8 +443,9 @@ closed and expired proposals.
 **The SQLite journal is hash-chained, but external anchoring required by
 G2 remains an operator deployment responsibility.** It supplies durable
 local review and replay protection. ADR 0006 remains Proposed and all
-deployment gates still apply. A dashboard, authenticated resume and the
-remaining catalog action implementations are still pending.
+deployment gates still apply. Authenticated dry-run recovery is documented in the
+[recovery runbook](../docs/recovery-runbook.md); remaining catalog implementations
+are still pending.
 
 ## Audit trail
 
@@ -585,18 +586,24 @@ python3 cli.py status
 python3 cli.py kill --reason "investigating" [--level auto-off] [--ai-off]
 ```
 
-**Resuming is not built yet.** The planned command requires the approver secret
-and approval invalidation (see the design's "Kill switch and recovery").
-Until it exists, clearing is a deliberate
-manual step by the operator. Write the operator file with
-`{"level": "clear", "ai_off": false, "reason": "...", "set_by": "..."}`
-and delete `kill-switch.tripped`. Review the enabled actions and dry-run
-configuration before clearing the switch.
+Authenticated recovery is available through `audit-checkpoint`,
+`recovery-inspect` and `resume`. It requires the operator secret, a trusted
+sequence/hash checkpoint, an unchanged inspection and written reconciliation
+of uncertain attempts. It invalidates pending approvals, preserves attempt
+markers, requires dry-run configuration and lowers only to `auto-off`, leaving
+model calls off. Do not edit or remove stop files to bypass review.
 
-Stopping does not globally revoke stored approvals. Review pending partial
-approvals and incomplete execution attempts before restoring permission; dismiss
-and re-propose when a fresh review is needed. The planned authenticated `resume`
-command will need to enforce approval invalidation explicitly.
+Follow the [recovery runbook](../docs/recovery-runbook.md) for exact private
+export, clean restore, checkpoint custody and resumption commands. To accept
+legitimate journal appends while checking an earlier trusted boundary, use:
+
+```bash
+python3 cli.py audit-verify --checkpoint /absolute/private/anchors/boundary.json
+```
+
+The controller must not have normal write access to the independently retained
+checkpoint. Keeping a file outside state is not OS isolation when both processes
+share an account. Provision that deployment boundary separately.
 
 ## Configuration
 
@@ -609,7 +616,7 @@ command will need to enforce approval invalidation explicitly.
 | `RESPONSE_AUTO_REPO` | empty | Required for automatic mode; exact `owner/name`, matching `RESPONSE_GITHUB_REPO` |
 | `RESPONSE_AUTO_POLICY_RULE` | `A3:composite-success` | Exact policy rule eligible for automatic execution |
 | `RESPONSE_AUTO_MAX_PER_HOUR` | `5` | Automatic attempt cap per rolling hour; integer from 1 to 5 |
-| `RESPONSE_APPROVER_SECRET_FILE` | none | Operator-owned private file; required by `approve`, `modify`, `dismiss`, `rollback` |
+| `RESPONSE_APPROVER_SECRET_FILE` | none | Operator-owned private file; required by `approve`, `modify`, `dismiss`, `rollback`, `resume` |
 | `RESPONSE_GITHUB_REPO` | none | `owner/name` the promotion hold applies to |
 | `RESPONSE_GITHUB_TOKEN_PROMOTION` | none | Fine-grained token: this repo, *Variables: write* only |
 | `RESPONSE_GITHUB_API_URL` | `https://api.github.com` | https only (plain http only to loopback, for tests) |
