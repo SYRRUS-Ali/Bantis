@@ -60,6 +60,14 @@ def main(argv: list[str] | None = None) -> int:
     audit.add_argument("--actor", help="Filter by executor, initiating operator or reviewer.")
     verify = commands.add_parser("audit-verify", help="Verify journal integrity and print its checkpoint.")
     verify.add_argument("--expected-head", help="Compare with a previously trusted checkpoint hash.")
+    verify.add_argument("--checkpoint", type=Path, help="Verify a saved sequence/hash boundary, allowing later appends.")
+    checkpoint = commands.add_parser("audit-checkpoint", help="Create a private checkpoint outside controller state.")
+    checkpoint.add_argument("--output", type=Path, required=True)
+    for name in ("recovery-inspect", "resume"):
+        command = commands.add_parser(name, help="Inspect recovery checks or authenticate a reviewed dry-run resumption.")
+        command.add_argument("--checkpoint", type=Path, required=True)
+        if name == "resume":
+            command.add_argument("--review", type=Path, required=True)
     args = parser.parse_args(argv)
 
     if args.command == "promotion-hold":
@@ -79,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
 
-    if args.command in {"propose", "pending", "show", "approve", "modify", "dismiss", "rollback", "audit", "audit-verify", "auto-run", "sync"}:
+    if args.command in {"propose", "pending", "show", "approve", "modify", "dismiss", "rollback", "audit", "audit-verify", "auto-run", "sync", "audit-checkpoint", "recovery-inspect", "resume"}:
         return _review(args, config)
 
     if args.command in {"kill", "emergency-stop"}:
@@ -123,11 +131,16 @@ def _authenticate(supplied: str | None = None) -> str:
     secret_path = os.environ.get("RESPONSE_APPROVER_SECRET_FILE")
     if not secret_path:
         raise ValueError("RESPONSE_APPROVER_SECRET_FILE must name this operator's private secret file")
-    with Path(secret_path).open() as source:
+    descriptor = os.open(secret_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor) as source:
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError("approver secret must be an operator-owned file with mode 0600 or 0400")
-        expected = source.read().strip()
+        if info.st_size > 16384:
+            raise ValueError("approver secret exceeds size limit")
+        expected = source.read(16385).strip()
+        if len(expected) > 16384:
+            raise ValueError("approver secret exceeds size limit")
     if not expected:
         raise ValueError("approver secret file is empty")
     if supplied is None:
@@ -144,8 +157,26 @@ def _review(args, config) -> int:
     from wiring import build_registry
 
     try:
-        actor = _authenticate() if args.command in {"approve", "modify", "dismiss", "rollback"} else None
+        actor = _authenticate() if args.command in {"approve", "modify", "dismiss", "rollback", "resume"} else None
+        if args.command in {"audit-checkpoint", "recovery-inspect", "resume"}:
+            path = config.state_dir / 'reviews.sqlite3'
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise ValueError('Existing private controller database required')
         with closing(ReviewStore(config.state_dir / "reviews.sqlite3")) as store:
+            if args.command in {"audit-checkpoint", "recovery-inspect", "resume"}:
+                from recovery_control import checkpoint_file, inspect_recovery, private_json, resume, save_checkpoint
+                if args.command == "audit-checkpoint":
+                    result = save_checkpoint(store, config.state_dir, args.output)
+                else:
+                    boundary = checkpoint_file(args.checkpoint, config.state_dir)
+                    if args.command == "resume":
+                        result = resume(store, config, boundary, private_json(args.review), actor)
+                    else:
+                        with store.locked(), store.transaction():
+                            result = inspect_recovery(store, config.state_dir, boundary)
+                print(json.dumps(result, indent=2))
+                return 0
             registry = build_registry(store=store)
             flow = ApprovalFlow(store, Executor(registry, config, store), registry)
             if args.command == "audit":
@@ -164,7 +195,10 @@ def _review(args, config) -> int:
                 if any(r.get("outcome", {}).get("status") in {Status.FAILED, Status.REFUSED, Status.INVALIDATED} for r in reports):
                     return 1
             elif args.command == "audit-verify":
-                print(json.dumps(store.verify(args.expected_head), sort_keys=True))
+                from recovery_control import checkpoint_file
+                boundary = checkpoint_file(args.checkpoint, config.state_dir) if args.checkpoint else None
+                with store.transaction():
+                    print(json.dumps(store.verify(args.expected_head, checkpoint=boundary), sort_keys=True))
             elif args.command == "propose":
                 proposal = flow.submit(Proposal.model_validate_json(args.file.read_text()),
                                        actor=pwd.getpwuid(os.getuid()).pw_name)

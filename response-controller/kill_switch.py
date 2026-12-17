@@ -86,8 +86,17 @@ def _write(path: Path, level: Level, ai_off: bool, reason: str, set_by: str) -> 
         "set_at": datetime.now(UTC).isoformat(),
     }
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(body))
-    os.replace(tmp, path)  # atomic: a reader sees the old state or the new one, never half a file
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as target:
+        json.dump(body, target)
+        target.flush()
+        os.fsync(target.fileno())
+    os.replace(tmp, path)  # Readers see a complete state file.
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 @contextmanager

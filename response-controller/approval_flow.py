@@ -74,7 +74,14 @@ class ReviewStore:
     def _digest(sequence: int, previous: str, payload: str) -> str:
         return hashlib.sha256(f"{sequence}\n{previous}\n{payload}".encode()).hexdigest()
 
-    def verify(self, expected_head: str | None = None) -> dict:
+    def verify(self, expected_head: str | None = None, *, checkpoint: dict | None = None) -> dict:
+        if checkpoint is not None:
+            if (not isinstance(checkpoint, dict) or set(checkpoint) != {'count', 'head'} or type(checkpoint['count']) is not int
+                    or checkpoint['count'] < 0 or not isinstance(checkpoint['head'], str)
+                    or len(checkpoint['head']) != 64
+                    or any(c not in '0123456789abcdef' for c in checkpoint['head'])):
+                raise ReviewError("invalid trusted checkpoint")
+        boundary_seen = checkpoint is None or checkpoint == {'count': 0, 'head': '0' * 64}
         previous = "0" * 64
         count = 0
         for row in self.db.execute("SELECT * FROM events ORDER BY sequence"):
@@ -83,6 +90,12 @@ class ReviewStore:
                     or row["entry_hash"] != self._digest(row["sequence"], previous, row["payload"])):
                 raise ReviewError(f"audit integrity check failed at sequence {row['sequence']}")
             previous = row["entry_hash"]
+            if checkpoint is not None and count == checkpoint['count']:
+                if previous != checkpoint['head']:
+                    raise ReviewError("audit boundary does not match the trusted checkpoint")
+                boundary_seen = True
+        if not boundary_seen:
+            raise ReviewError("audit is shorter than the trusted checkpoint")
         if expected_head is not None and previous != expected_head:
             raise ReviewError("audit head does not match the trusted checkpoint")
         return {"count": count, "head": previous}

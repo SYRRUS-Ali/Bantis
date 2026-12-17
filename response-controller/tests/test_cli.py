@@ -18,12 +18,12 @@ def test_kill_engages_with_one_command(tmp_path, monkeypatch, capsys):
     assert state.level == Level.EXECUTION_OFF and state.ai_off
 
 
-def test_there_is_no_resume_command_yet(tmp_path, monkeypatch):
+def test_resume_requires_checkpoint_and_review(tmp_path, monkeypatch):
     import pytest
 
     monkeypatch.setenv("BANTIS_STATE_DIR", str(tmp_path))
     with pytest.raises(SystemExit):
-        main(["resume", "--reason", "x"])
+        main(["resume"])
 
 def test_promotion_hold_status_is_read_only(monkeypatch, capsys):
     from fake_github import TOKEN, FakeGitHub
