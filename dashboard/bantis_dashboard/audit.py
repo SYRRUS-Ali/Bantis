@@ -27,6 +27,8 @@ DETAIL_FIELDS = {
     "rollback_of",
     "policy_rule",
     "maximum_per_hour",
+    "revoked_approvals",
+    "reviewed_attempts",
 }
 
 

@@ -285,3 +285,16 @@ def test_unconfigured_endpoint_keeps_dashboard_usable():
         assert "not configured" in response.text
         assert client.get("/api/session").status_code == 200
         assert client.get("/audit-log").status_code == 200
+
+def test_recovery_review_projects_counts_without_private_reconciliation(journal, audit_stack):
+    append(journal, 24, event='recovery_reviewed', action_id='recovery', actor='operator',
+           reason='Disposable recovery checks completed', revoked_approvals=2, reviewed_attempts=1,
+           uncertain_attempts={'42': 'private-target-reconciliation'}, review_token='private-review-token')
+    login(audit_stack)
+    response = audit_stack.get('/api/audit-log')
+    assert response.status_code == 200
+    entry = response.json()['items'][0]
+    assert entry['event'] == 'recovery_reviewed'
+    assert entry['details']['revoked_approvals'] == 2
+    assert entry['details']['reviewed_attempts'] == 1
+    assert 'private-' not in response.text
