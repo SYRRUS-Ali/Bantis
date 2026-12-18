@@ -7,6 +7,7 @@
   <title>Bantis · Security overview</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/walkthrough.js" defer></script>
+  <script src="/static/engagements.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -67,6 +68,7 @@
       <nav aria-label="Main navigation">
         <a href="/" class="nav-item" data-page="overview">Overview <span aria-hidden="true">↗</span></a>
         <a href="/live-feed" class="nav-item" data-page="live-feed">Live feed <span aria-hidden="true">◉</span></a>
+        <a href="/engagements" class="nav-item" data-page="engagements">Engagements <span aria-hidden="true">◎</span></a>
         <a href="/incidents" class="nav-item" data-page="incidents">Incidents <span aria-hidden="true">≡</span></a>
         <a href="/audit-log" class="nav-item" data-page="audit-log">Audit log <span aria-hidden="true">↳</span></a>
         <a href="/setup" class="nav-item" data-page="setup">Setup <span aria-hidden="true">→</span></a>
@@ -77,6 +79,62 @@
 
     <main id="overview">
       <header class="topbar"><span>WORKSPACE <span class="slash">/</span> <span id="page-name">Overview</span></span><span id="workspace-mode" class="pill neutral">READ ONLY</span></header>
+      <section id="engagements-view" hidden aria-labelledby="engagements-title">
+        <div class="page-heading"><div><p class="eyebrow">AUTHORIZED LOCAL LAB</p><h1 id="engagements-title">Engagements.</h1><p class="subtitle">Define ownership, approved scope and evidence expectations before an exercise.</p></div><button id="engagements-refresh" class="secondary" type="button">Refresh scope</button></div>
+        <p id="engagements-notice" class="notice" role="status" aria-live="polite"></p>
+        <p id="engagements-capability" class="fine-print"></p>
+        <p class="fine-print">Registration performs no DNS lookup, scan or attack. Exercise execution is unavailable. Existing incidents remain <a href="/incidents">unassigned evidence</a>.</p>
+        <div id="engagement-list-view" class="analysis-panel">
+          <button id="engagement-new" class="primary" type="button" disabled>New engagement</button>
+          <div id="engagement-list" class="engagement-list"></div>
+          <p id="engagement-list-count"></p>
+          <button id="engagement-list-previous" class="secondary" type="button" disabled>Previous engagements</button>
+          <button id="engagement-list-next" class="secondary" type="button" disabled>Next engagements</button>
+        </div>
+        <div id="engagement-editor" class="analysis-panel" hidden>
+          <p><a href="/engagements">← All engagements</a></p>
+          <p id="engagement-identity" class="fine-print"></p>
+          <form id="engagement-form">
+            <fieldset id="engagement-fields" disabled><legend>Engagement scope</legend>
+              <div class="engagement-grid">
+                <label>Name<input id="e-name" required maxlength="120"></label>
+                <label>Status<select id="e-status"><option value="draft">Draft</option><option value="active">Active</option><option value="closed">Closed</option></select></label>
+                <label>Owner<input id="e-owner" required maxlength="120"></label>
+                <label>Authorized by<input id="e-authorized-by" required maxlength="120"></label>
+                <label>Starts at (UTC)<input id="e-starts" type="datetime-local" required></label>
+                <label>Ends at (UTC)<input id="e-ends" type="datetime-local" required></label>
+              </div>
+              <label>Private authorization reference<input id="e-authorization-reference" required maxlength="240" autocomplete="off"></label>
+              <p class="fine-print">Record a reference only. Keep credentials and signed authorization documents outside the dashboard.</p>
+              <label class="permission-option"><input id="e-confirmed" type="checkbox">I confirm authorization for these isolated local lab targets and the stated window.</label>
+              <fieldset id="engagement-scenarios"><legend>Allowed catalog scenarios</legend></fieldset>
+              <div class="engagement-grid">
+                <label>Maximum duration (seconds)<input id="e-duration" type="number" min="1" max="900" value="300" required></label>
+                <label>Maximum requests<input id="e-requests" type="number" min="1" max="500" value="100" required></label>
+                <label>Maximum concurrency<input id="e-concurrency" type="number" min="1" max="4" value="1" required></label>
+                <label>Memory limit (MiB)<input id="e-memory" type="number" min="16" max="512" value="128" required></label>
+                <label>Evidence retention (days)<input id="e-retention" type="number" min="1" max="3650" value="90" required></label>
+              </div>
+              <label>Cleanup requirements<textarea id="e-cleanup" maxlength="2000" required rows="3"></textarea></label>
+              <p class="fine-print">Limits and retention are recorded policy. No runner or automatic evidence deletion is enabled.</p>
+              <button id="engagement-save" class="primary" type="submit">Save scope</button>
+            </fieldset>
+          </form>
+          <button id="engagement-delete" class="secondary" type="button" hidden>Delete engagement record</button>
+          <details><summary>Safe scope export</summary><p>Authorization identity and reference fields are excluded. Review target names and URLs before sharing.</p><button id="engagement-export" class="secondary" type="button" disabled>Load export</button><pre id="engagement-export-output" class="event-details"></pre></details>
+        </div>
+        <div id="engagement-targets-panel" class="analysis-panel" hidden>
+          <h2>Targets.</h2><p>Exact HTTP(S) origin and path prefix, with explicit loopback address pins. No credentials, wildcards, encoded paths or query strings.</p>
+          <div id="engagement-targets" class="engagement-list"></div>
+          <form id="target-form"><fieldset id="target-fields" disabled><legend id="target-editor-title">Register a local lab target</legend>
+            <label>Target name<input id="target-name" maxlength="120" required></label>
+            <label>Lab URL<input id="target-url" maxlength="1024" placeholder="http://127.0.0.1:8080/" required></label>
+            <label>Pinned addresses (comma separated)<input id="target-addresses" maxlength="400" value="127.0.0.1" required></label>
+            <button id="target-save" class="primary" type="submit">Save target</button>
+            <button id="target-cancel" class="secondary" type="button">Cancel target edit</button>
+          </fieldset></form>
+        </div>
+      </section>
       <section id="permissions-view" hidden aria-labelledby="permissions-title">
         <div class="page-heading"><div><p class="eyebrow">SETUP / PERMISSIONS</p><h1 id="permissions-title">Choose dashboard permissions.</h1><p class="subtitle">Start with read-only access. Enable only the capabilities you need.</p></div></div>
         <div class="analysis-panel">

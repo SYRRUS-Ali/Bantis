@@ -805,3 +805,10 @@ dialog { overflow-wrap: anywhere; }
 .service-logs { background: #142d35; color: #edf3eb; border-radius: 6px; padding: 14px; min-height: 160px; max-height: 420px; overflow: auto; font: 12px/1.6 ui-monospace,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .service-log-line { padding: 2px 0; }
 #services-view .table-scroll { margin-top: 16px; }
+.engagement-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.engagement-grid label { min-width: 0; }
+.engagement-list { display: grid; gap: 1rem; margin: 1rem 0; }
+#engagements-view fieldset { min-width: 0; margin: 1rem 0; border: 1px solid var(--line, #d9e0dc); border-radius: 0.6rem; padding: 1rem; }
+#engagements-view input:not([type="checkbox"]), #engagements-view select, #engagements-view textarea { width: 100%; box-sizing: border-box; }
+#engagements-view .evidence-entry { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .engagement-grid { grid-template-columns: 1fr; } }

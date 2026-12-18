@@ -125,6 +125,7 @@ def test_runtime_coverage_and_image_release_contract():
                       "ai-copilot", "response-controller", "dashboard", "recovery", "deploy"):
         assert component in scan.split()
     syntax = JOBS["dashboard-test"]["steps"][-3]["run"]
+    assert "node --check dashboard/bantis_dashboard/static/engagements.js" in syntax
     assert "node --check dashboard/bantis_dashboard/static/app.js" in syntax
     assert "node --check dashboard/bantis_dashboard/static/walkthrough.js" in syntax
     assert set(JOBS["browser-test"]["strategy"]["matrix"]["mode"]) == {"token", "administrator"}

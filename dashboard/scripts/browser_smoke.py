@@ -1354,6 +1354,81 @@ def check_archived_timelines(page, archive_path, screenshots):
         FixtureHandler.copilot_available = True
 
 
+def check_engagements(page, origin, configured, screenshots):
+    page.goto(origin + '/engagements')
+    expect(page.locator('#workspace-mode')).to_have_text('SCOPE RECORDS')
+    if not configured:
+        expect(page.locator('#engagements-capability')).to_contain_text('not configured')
+        expect(page.locator('#engagement-new')).to_be_disabled()
+        return
+    expect(page.locator('#engagements-notice')).to_contain_text('No engagements yet')
+    page.get_by_role('button', name='New engagement').click()
+    page.locator('#e-name').fill('Synthetic local lab <script>')
+    page.locator('#e-owner').fill('Fixture owner')
+    page.locator('#e-authorized-by').fill('Fixture authorizer')
+    page.locator('#e-authorization-reference').fill('private-browser-authorization')
+    page.locator('#e-cleanup').fill('Remove disposable fixture files after the exercise.')
+    page.locator('#engagement-scenarios input[value="noop"]').check()
+    page.locator('#e-confirmed').check()
+    page.locator('#e-status').select_option('active')
+    page.get_by_role('button', name='Save scope', exact=True).click()
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 1')
+    assert '<script>' in page.locator('#e-name').input_value()
+    page.locator('#target-name').fill('Synthetic Range')
+    page.locator('#target-url').fill('http://LOCALHOST:8080/lab/')
+    page.get_by_role('button', name='Save target', exact=True).click()
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 2')
+    expect(page.locator('#engagement-targets')).to_contain_text('http://localhost:8080/lab')
+    # Keyboard target editing and a genuine optimistic conflict.
+    page.get_by_role('button', name='Edit target', exact=True).focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#target-name')).to_be_focused()
+    page.locator('#target-name').fill('Edited fixture target')
+    page.get_by_role('button', name='Save target', exact=True).click()
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 3')
+    identity = page.url.rsplit('/', 1)[-1]
+    response = page.request.get(origin + '/api/engagements/' + identity)
+    item = response.json()
+    payload = {key: value for key, value in item.items() if key not in ('engagement_id', 'targets', 'created_at', 'updated_at')}
+    payload['name'] = 'Concurrent fixture change'
+    assert page.request.put(origin + '/api/engagements/' + identity, data=payload, headers={'Origin': origin}).status == 200
+    page.locator('#e-name').fill('Retained local edit')
+    page.get_by_role('button', name='Save scope', exact=True).click()
+    expect(page.locator('#engagements-notice')).to_contain_text('Scope changed')
+    expect(page.locator('#e-name')).to_have_value('Retained local edit')
+    page.get_by_role('button', name='Refresh scope').click()
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
+    expect(page.locator('#e-name')).to_have_value('Concurrent fixture change')
+    page.get_by_text('Safe scope export', exact=True).click()
+    page.get_by_role('button', name='Load export', exact=True).click()
+    expect(page.locator('#engagement-export-output')).to_contain_text('localhost')
+    assert 'private-browser-authorization' not in page.locator('#engagement-export-output').inner_text()
+    # Read failure retains an explicitly stale view and offers refresh.
+    page.route('**/api/engagements/' + identity, lambda route: route.fulfill(status=503, json={'detail': 'Fixture scope read unavailable'}))
+    page.get_by_role('button', name='Refresh scope').click()
+    expect(page.locator('#engagements-notice')).to_contain_text('stale')
+    page.unroute('**/api/engagements/' + identity)
+    page.get_by_role('button', name='Refresh scope').click()
+    expect(page.locator('#engagements-notice')).to_contain_text('Scope loaded')
+    for width, height in ((1440, 1100), (768, 1024), (390, 844)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.emulate_media(reduced_motion='reduce')
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), width
+        expect(page.locator('#engagements-title')).to_be_visible()
+        if screenshots:
+            page.screenshot(path=str(screenshots / f'engagements-{width}.png'), full_page=True)
+    page.set_viewport_size({'width': 1440, 'height': 1100})
+    page.emulate_media(reduced_motion='no-preference')
+    # Logout removes private form values as well as visible workspace data.
+    page.get_by_role('button', name='Sign out').click()
+    expect(page.locator('#e-authorization-reference')).to_have_value('')
+    page.locator('#admin-username').fill('browser.admin')
+    page.locator('#admin-password').fill('browser administrator passphrase')
+    page.get_by_role('button', name='Open dashboard').click()
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
+    page.goto(origin)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1398,6 +1473,7 @@ def main():
             "BANTIS_SECRETS_KEY_FILE": "",
             "DASHBOARD_ORCHESTRATION_ENABLED": "true" if args.admin_setup else "false",
             "DASHBOARD_ORCHESTRATION_RANGE": "false",
+            "DASHBOARD_ENGAGEMENT_EDIT_ENABLED": "true" if args.admin_setup else "false",
             "DASHBOARD_ORIGIN": origin,
             "DETECTION_ENGINE_URL": f"http://127.0.0.1:{upstream.server_port}",
             "DASHBOARD_POLL_SECONDS": "1",
@@ -1603,6 +1679,7 @@ def create_app():
                 check_archive_pages(page)
                 check_audit_log(page, audit_path, args.screenshots)
                 check_archived_timelines(page, args.incident_archive, args.screenshots)
+                check_engagements(page, origin, args.admin_setup, args.screenshots)
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.locator("#audit-rows tr")).to_have_count(0)
                 expect(page.locator("#login-screen")).to_be_visible()
@@ -1621,7 +1698,7 @@ def create_app():
                 assert not errors, errors
                 browser.close()
                 print(
-                    f"PASS: {'administrator wizard, permissions, encrypted storage, AI provider, optional Telegram, orchestration, live service logs, and sign-in, ' if args.admin_setup else ''}dashboard, five-stage walkthrough, Response review (Approve/Modify/Dismiss), Audit log, Incidents analysis and follow-ups, and Live feed, arrivals, filters, pause/resume, clear, bounded history, gaps, stale data, reconnect, desktop/mobile, text rendering, and logout"
+                    f"PASS: {'administrator wizard, permissions, encrypted storage, AI provider, optional Telegram, orchestration, live service logs, and sign-in, ' if args.admin_setup else ''}engagement scope, dashboard, five-stage walkthrough, Response review (Approve/Modify/Dismiss), Audit log, Incidents analysis and follow-ups, and Live feed, arrivals, filters, pause/resume, clear, bounded history, gaps, stale data, reconnect, desktop/mobile, text rendering, and logout"
                 )
         finally:
             process.terminate()

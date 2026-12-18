@@ -327,6 +327,7 @@ jobs:
       - name: Check dashboard JavaScript syntax
         run: |
           node --check dashboard/bantis_dashboard/static/app.js
+          node --check dashboard/bantis_dashboard/static/engagements.js
           node --check dashboard/bantis_dashboard/static/walkthrough.js
 
       - name: Export test counts without captured output
