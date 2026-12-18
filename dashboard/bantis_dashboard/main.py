@@ -25,6 +25,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .engagements import EngagementStore
+from .scope import SCENARIOS, DestinationCheck, EngagementInput, EngagementUpdate, TargetUpdate, validate_destination
 from .audit import AuditPage, AuditReader
 from .admin import AdminError, AdminStore, AuthLimiter, Credentials, NewAdmin
 from .config import Settings
@@ -121,6 +123,7 @@ def create_app(
     audit_reader = AuditReader(settings.audit_path)
     controller = ResponseController(settings.response_enabled)
     admin = AdminStore(settings.state_dir) if settings.state_dir else None
+    engagement_store = EngagementStore(settings.state_dir) if admin else None
     auth_limiter = AuthLimiter()
     secret_store = SecretStore(settings.state_dir, settings.secrets_key_file) if admin else None
     permissions = PermissionsSetup(secret_store, response_enabled=settings.response_enabled) if admin else None
@@ -285,6 +288,71 @@ def create_app(
     def permissions_configured():
         if permissions is None:
             raise AdminError(503, "Enable administrator setup to configure permissions and encrypted storage")
+
+    def engagements_configured():
+        if engagement_store is None:
+            raise AdminError(503, "Engagement storage requires a private DASHBOARD_STATE_DIR")
+
+    def engagement_edit():
+        engagements_configured()
+        if not settings.engagement_edit_enabled:
+            raise AdminError(403, "Scope editing is disabled by the host operator")
+
+    @app.get('/api/engagements/capabilities', dependencies=[Depends(authenticated)])
+    def engagement_capabilities():
+        return {'configured': engagement_store is not None,
+                'edit_scope': engagement_store is not None and settings.engagement_edit_enabled,
+                'start_exercise': False, 'scenario_ids': SCENARIOS, 'address_policy': 'loopback-only',
+                'incident_assignment': 'Existing incidents remain unassigned; no historical records are modified'}
+
+    @app.get('/api/engagements', dependencies=[Depends(authenticated), Depends(engagements_configured)])
+    def list_engagements(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=500)):
+        return engagement_store.list(limit, offset)
+
+    @app.post('/api/engagements', status_code=201, dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def create_engagement(body: EngagementInput):
+        return engagement_store.create(body)
+
+    @app.get('/api/engagements/{engagement_id}', dependencies=[Depends(authenticated), Depends(engagements_configured)])
+    def get_engagement(engagement_id: str):
+        return engagement_store.detail(engagement_id)
+
+    @app.put('/api/engagements/{engagement_id}', dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def update_engagement(engagement_id: str, body: EngagementUpdate):
+        return engagement_store.update(engagement_id, body.revision, body)
+
+    @app.delete('/api/engagements/{engagement_id}', dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def delete_engagement(engagement_id: str, revision: int = Query(ge=1)):
+        return engagement_store.update(engagement_id, revision, delete=True)
+
+    @app.get('/api/engagements/{engagement_id}/export', dependencies=[Depends(authenticated), Depends(engagements_configured)])
+    def export_engagement(engagement_id: str):
+        return engagement_store.public(engagement_store.detail(engagement_id))
+
+    @app.post('/api/engagements/{engagement_id}/targets', status_code=201, dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def add_target(engagement_id: str, body: TargetUpdate):
+        return engagement_store.target_write(engagement_id, body.revision, body)
+
+    @app.get('/api/engagements/{engagement_id}/targets/{target_id}', dependencies=[Depends(authenticated), Depends(engagements_configured)])
+    def get_target(engagement_id: str, target_id: str):
+        _, target = engagement_store.reference(engagement_id, target_id)
+        return target
+
+    @app.put('/api/engagements/{engagement_id}/targets/{target_id}', dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def update_target(engagement_id: str, target_id: str, body: TargetUpdate):
+        return engagement_store.target_write(engagement_id, body.revision, body, target_id=target_id)
+
+    @app.delete('/api/engagements/{engagement_id}/targets/{target_id}', dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagement_edit)])
+    def delete_target(engagement_id: str, target_id: str, revision: int = Query(ge=1)):
+        return engagement_store.target_write(engagement_id, revision, target_id=target_id, delete=True)
+
+    @app.post('/api/engagements/{engagement_id}/scope-check', dependencies=[Depends(authenticated), Depends(exact_origin), Depends(engagements_configured)])
+    def scope_check(engagement_id: str, body: DestinationCheck):
+        engagement, target = engagement_store.reference(engagement_id, body.target_id)
+        try:
+            return validate_destination(engagement, target, body)
+        except ValueError as exc:
+            raise AdminError(422, str(exc)) from exc
 
     @app.get("/api/setup/permissions", dependencies=[Depends(authenticated), Depends(permissions_configured)])
     def permissions_status():
@@ -647,6 +715,8 @@ def create_app(
     @app.get("/live-feed", include_in_schema=False)
     @app.get("/incidents", include_in_schema=False)
     @app.get("/audit-log", include_in_schema=False)
+    @app.get("/engagements", include_in_schema=False)
+    @app.get("/engagements/{engagement_id}", include_in_schema=False)
     async def index():
         return FileResponse(STATIC / "index.html")
 

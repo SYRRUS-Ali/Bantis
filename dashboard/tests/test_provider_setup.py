@@ -192,7 +192,7 @@ def test_failed_save_preserves_previous_selection_and_can_be_retried(provider_st
     assert client.get(URL).json()["provider"] == "none"
     monkeypatch.setattr("bantis_dashboard.secret_store.os.replace", original)
     assert client.post(URL, json={"provider": "claude", "test_id": receipt}, headers=HEADERS).status_code == 200
-    assert sorted(path.name for path in directory.iterdir()) == [".secrets.key", "admin.sqlite3", "ai-provider.json", "permissions.json"]
+    assert sorted(path.name for path in directory.iterdir()) == [".secrets.key", "admin.sqlite3", "ai-provider.json", "engagements.sqlite3", "permissions.json"]
 
 
 def test_restart_keeps_saved_selection_and_discards_test_receipts(provider_stack):

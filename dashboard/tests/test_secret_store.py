@@ -145,7 +145,7 @@ def test_existing_legacy_settings_migrate_without_plaintext_backup(tmp_path):
     assert SECRET not in path.read_text()
     assert "telegram-private-test-token" not in telegram.read_text()
     assert SecretStore(tmp_path).read("ai-provider")[0] == PROVIDER
-    assert sorted(p.name for p in tmp_path.iterdir()) == [".secrets.key", "admin.sqlite3", "ai-provider.json", "telegram.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".secrets.key", "admin.sqlite3", "ai-provider.json", "engagements.sqlite3", "telegram.json"]
 
 
 def test_invalid_legacy_settings_are_never_silently_migrated(store):

@@ -207,7 +207,7 @@ def test_failed_save_preserves_selection_and_receipt(telegram_stack, monkeypatch
     assert client.get(URL).json()["enabled"] is False
     monkeypatch.setattr("bantis_dashboard.secret_store.os.replace", original)
     assert client.post(URL, json=body, headers=HEADERS).status_code == 200
-    assert sorted(p.name for p in directory.iterdir()) == [".secrets.key", "admin.sqlite3", "permissions.json", "telegram.json"]
+    assert sorted(p.name for p in directory.iterdir()) == [".secrets.key", "admin.sqlite3", "engagements.sqlite3", "permissions.json", "telegram.json"]
 
 
 def test_restart_preserves_selection_but_not_receipts(telegram_stack):
