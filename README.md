@@ -241,3 +241,5 @@ measurements are recorded in [Storage performance](docs/storage-performance.md).
 [Recovery runbook](docs/recovery-runbook.md) covers private state exports, clean
 restore verification, independent checkpoint custody and authenticated dry-run
 resumption.
+[Engagements and target scope](docs/engagements.md) documents authorized local lab
+records, target identity validation, scope revisions and the Engagements workspace.

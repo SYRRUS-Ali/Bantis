@@ -893,3 +893,16 @@ Previous/Next render one page at a time and preserve UTC microseconds. New
 arrivals appear after opening a fresh snapshot. Failed reads retain visibly stale
 rows; retention changing the snapshot requires refresh. Large timeline evidence
 links to this browser. See [Storage lifecycle](../docs/storage-lifecycle.md).
+
+## Engagements and targets
+
+Open `/engagements` to browse private local lab scope records. With administrator
+state configured, scope is view-only by default. The host can enable scope edits
+with `DASHBOARD_ENGAGEMENT_EDIT_ENABLED=true`; this does not authorize exercise
+execution. No launch endpoint is present. Target registration performs no
+network access. Existing incidents remain unassigned evidence.
+
+See [Engagements and local target scope](../docs/engagements.md) for startup,
+permissions, exact routes, revision conflicts, the loopback-only scope policy,
+private exports and a concrete local example. Include `engagements.sqlite3` in
+the separately managed private recovery inventory.
