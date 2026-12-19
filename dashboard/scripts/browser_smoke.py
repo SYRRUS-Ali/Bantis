@@ -1410,7 +1410,7 @@ def check_engagements(page, origin, configured, screenshots):
     page.unroute('**/api/engagements/' + identity)
     page.get_by_role('button', name='Refresh scope').click()
     expect(page.locator('#engagements-notice')).to_contain_text('Scope loaded')
-    for width, height in ((1440, 1100), (768, 1024), (390, 844)):
+    for width, height in ((1440, 1100), (768, 1024), (390, 844), (320, 780)):
         page.set_viewport_size({'width': width, 'height': height})
         page.emulate_media(reduced_motion='reduce')
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), width
@@ -1419,6 +1419,19 @@ def check_engagements(page, origin, configured, screenshots):
             page.screenshot(path=str(screenshots / f'engagements-{width}.png'), full_page=True)
     page.set_viewport_size({'width': 1440, 'height': 1100})
     page.emulate_media(reduced_motion='no-preference')
+    for route, title in [('targets', 'Approved target scope.'), ('exercises', 'Exercises / Attack Path.'), ('findings', 'Findings / Retests.'), ('evidence', 'Evidence workspace.')]:
+        page.goto(origin + '/' + route)
+        expect(page.locator('#workbench-title')).to_have_text(title)
+        expect(page.locator('#workspace-context-status')).to_contain_text('Revision 4')
+        for width in (1440, 768, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (route, width)
+            if screenshots:
+                page.screenshot(path=str(screenshots / f'workspace-{route}-{width}.png'), full_page=True)
+        assert page.get_by_role('button', name='Start exercise', exact=True).count() == 0
+    page.set_viewport_size({'width': 1440, 'height': 1100})
+    page.goto(origin + '/engagements/' + identity)
+    expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
     # Logout removes private form values as well as visible workspace data.
     page.get_by_role('button', name='Sign out').click()
     expect(page.locator('#e-authorization-reference')).to_have_value('')

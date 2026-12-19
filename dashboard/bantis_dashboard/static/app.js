@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const archiveState = { request: 0, history: [null], index: 0, next: null, scope: "", busy: false, loaded: false };
 const access = { mode: "loading", setupBusy: false };
+const workbenchPage = ["targets", "exercises", "findings", "evidence"].find((page) => location.pathname === `/${page}`);
 const isEngagements = location.pathname === "/engagements" || location.pathname.startsWith("/engagements/");
 const isSetup = location.pathname === "/setup";
 const providerState = { request: 0, testId: null, busy: false, loaded: false };
@@ -15,20 +16,21 @@ const isLiveFeed = location.pathname === "/live-feed";
 const connectionLabel = () => $(isLiveFeed ? "live-connection" : "connection-label");
 const live = { snapshot: null, displayed: [], paused: false, cleared: new Set(),
   clearedView: false, pauseTotal: null, gap: false, request: 0 };
-$("overview-content").hidden = isLiveFeed || isAuditLog || isSetup || isEngagements;
+$("overview-content").hidden = isLiveFeed || isAuditLog || isSetup || isEngagements || Boolean(workbenchPage);
 $("provider-view").hidden = true;
 $("permissions-view").hidden = !isSetup;
 $("workspace-mode").textContent = isEngagements ? "SCOPE RECORDS" : isSetup ? "SETUP" : "READ ONLY";
 $("audit-log-view").hidden = !isAuditLog;
 $("live-feed-view").hidden = !isLiveFeed;
 $("engagements-view").hidden = !isEngagements;
-$("page-name").textContent = isEngagements ? "Engagements" : isSetup ? "Setup" : isLiveFeed ? "Live feed" : isIncidents ? "Incidents" : isAuditLog ? "Audit log" : "Overview";
+$("workbench-view").hidden = !workbenchPage;
+$("page-name").textContent = workbenchPage ? workbenchPage : isEngagements ? "Engagements" : isSetup ? "Setup" : isLiveFeed ? "Live feed" : isIncidents ? "Incidents" : isAuditLog ? "Audit log" : "Overview";
 if (isIncidents) {
   $("overview-title").textContent = "Incidents.";
   $("overview-subtitle").textContent = "Investigate correlated signals with evidence and recorded AI context.";
 }
-document.title = isEngagements ? "Bantis · Engagements" : isLiveFeed ? "Bantis · Live feed" : isIncidents ? "Bantis · Incidents" : isAuditLog ? "Bantis · Audit log" : "Bantis · Security overview";
-document.querySelector(`[data-page="${isEngagements ? "engagements" : isSetup ? "setup" : isLiveFeed ? "live-feed" : isIncidents ? "incidents" : isAuditLog ? "audit-log" : "overview"}"]`).setAttribute("aria-current", "page");
+document.title = workbenchPage ? `Bantis · ${workbenchPage}` : isEngagements ? "Bantis · Engagements" : isLiveFeed ? "Bantis · Live feed" : isIncidents ? "Bantis · Incidents" : isAuditLog ? "Bantis · Audit log" : "Bantis · Security overview";
+document.querySelector(`[data-page="${workbenchPage || (isEngagements ? "engagements" : isSetup ? "setup" : isLiveFeed ? "live-feed" : isIncidents ? "incidents" : isAuditLog ? "audit-log" : "overview")}"]`).setAttribute("aria-current", "page");
 const state = { offset: 0, limit: 20, total: 0, filters: {}, socket: null, retry: null,
   delay: 1000, active: false, listRequest: 0, detailRequest: 0, lastList: null, snapshot: null,
   listController: null, detailController: null, lastSequence: -1, listBusy: false };
@@ -75,6 +77,7 @@ function stopSocket() {
   if (state.socket) { state.socket.onclose = null; state.socket.close(); state.socket = null; }
 }
 function signedOut() {
+  Workbench.reset();
   EngagementWorkspace.reset();
   archiveState.request++; archiveState.loaded = false; archiveState.scope = ""; archiveState.busy = false; archiveState.next = null; archiveState.history = [null]; archiveState.index = 0;
   $("archive-page").textContent = "No page loaded"; $("archive-incident").value = "";
@@ -230,6 +233,8 @@ async function activate() {
   state.active = true; state.delay = 1000;
   $("login-screen").hidden = true; $("workspace").hidden = false;
   $("login-error").textContent = "";
+  Workbench.open();
+  if (workbenchPage) return;
   if (isEngagements) { EngagementWorkspace.open(); return; }
   if (isSetup) { loadPermissions(); return; }
   if (isAuditLog) { loadAuditLog(); return; }

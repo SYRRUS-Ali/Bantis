@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/walkthrough.js" defer></script>
   <script src="/static/engagements.js" defer></script>
+  <script src="/static/workbench.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -64,11 +65,15 @@
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar">
       <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">B</span> bantis<span class="brand-dot">.</span></a>
-      <p class="nav-label">WORKSPACE</p>
+      <p class="nav-label">RED TEAM WORKSPACE</p>
       <nav aria-label="Main navigation">
         <a href="/" class="nav-item" data-page="overview">Overview <span aria-hidden="true">↗</span></a>
         <a href="/live-feed" class="nav-item" data-page="live-feed">Live feed <span aria-hidden="true">◉</span></a>
         <a href="/engagements" class="nav-item" data-page="engagements">Engagements <span aria-hidden="true">◎</span></a>
+        <a href="/targets" class="nav-item" data-page="targets">Targets</a>
+        <a href="/exercises" class="nav-item" data-page="exercises">Exercises / Attack Path</a>
+        <a href="/findings" class="nav-item" data-page="findings">Findings / Retests</a>
+        <a href="/evidence" class="nav-item" data-page="evidence">Evidence</a>
         <a href="/incidents" class="nav-item" data-page="incidents">Incidents <span aria-hidden="true">≡</span></a>
         <a href="/audit-log" class="nav-item" data-page="audit-log">Audit log <span aria-hidden="true">↳</span></a>
         <a href="/setup" class="nav-item" data-page="setup">Setup <span aria-hidden="true">→</span></a>
@@ -79,6 +84,17 @@
 
     <main id="overview">
       <header class="topbar"><span>WORKSPACE <span class="slash">/</span> <span id="page-name">Overview</span></span><span id="workspace-mode" class="pill neutral">READ ONLY</span></header>
+      <section class="scope-context" aria-label="Current engagement context">
+        <label for="workspace-engagement">Engagement</label><select id="workspace-engagement"><option value="">No engagement selected</option></select>
+        <button id="workspace-context-refresh" class="secondary" type="button">Refresh context</button>
+        <p id="workspace-context-status" role="status" aria-live="polite">No scope loaded.</p>
+        <p class="fine-print">Environment: local lab · Mode: scope review · Exercise launch unavailable</p>
+      </section>
+      <section id="workbench-view" hidden aria-labelledby="workbench-title">
+        <div class="page-heading"><div><p class="eyebrow">AUTHORIZED OPERATIONS</p><h1 id="workbench-title">Workspace.</h1><p id="workbench-description" class="subtitle"></p></div></div>
+        <div id="workbench-cards" class="workbench-cards"></div>
+        <div id="workbench-content" class="analysis-panel"></div>
+      </section>
       <section id="engagements-view" hidden aria-labelledby="engagements-title">
         <div class="page-heading"><div><p class="eyebrow">AUTHORIZED LOCAL LAB</p><h1 id="engagements-title">Engagements.</h1><p class="subtitle">Define ownership, approved scope and evidence expectations before an exercise.</p></div><button id="engagements-refresh" class="secondary" type="button">Refresh scope</button></div>
         <p id="engagements-notice" class="notice" role="status" aria-live="polite"></p>
