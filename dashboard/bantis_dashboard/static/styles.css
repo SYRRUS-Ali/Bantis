@@ -827,3 +827,12 @@ textarea:focus-visible { outline:3px solid #913343; outline-offset:3px; }
 @media(max-width:768px) { .workbench-cards { grid-template-columns:1fr; } }
 @media(max-width:390px) { main { padding:1rem; } .scope-context { padding:.75rem; } .topbar { flex-wrap:wrap; gap:.5rem; } }
 @media(prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
+/* Scope forms must fit narrow viewports across platform fonts and larger text. */
+#engagements-view .page-heading { flex-wrap: wrap; }
+#engagements-view .page-heading > div { min-width: 0; flex: 1 1 16rem; }
+#engagements-view legend { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#engagements-view button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  #engagements-view .analysis-panel { padding: 14px; }
+  #engagements-view fieldset { padding: 10px; }
+}

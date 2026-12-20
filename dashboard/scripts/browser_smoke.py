@@ -1413,10 +1413,20 @@ def check_engagements(page, origin, configured, screenshots):
     for width, height in ((1440, 1100), (768, 1024), (390, 844), (320, 780)):
         page.set_viewport_size({'width': width, 'height': height})
         page.emulate_media(reduced_motion='reduce')
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), width
+        overflow = page.evaluate("""() => [...document.querySelectorAll('#workspace *')].filter(el => {
+            const r = el.getBoundingClientRect(); return r.width && r.right > window.innerWidth;
+        }).map(el => ({tag: el.tagName, id: el.id, width: el.getBoundingClientRect().width, right: el.getBoundingClientRect().right}))""")
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (width, overflow)
         expect(page.locator('#engagements-title')).to_be_visible()
         if screenshots:
             page.screenshot(path=str(screenshots / f'engagements-{width}.png'), full_page=True)
+    # Larger text exposes intrinsic-width assumptions across platform fonts.
+    page.set_viewport_size({'width': 320, 'height': 780})
+    page.evaluate("document.documentElement.style.fontSize = '18px'")
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), '320px enlarged text'
+    if screenshots:
+        page.screenshot(path=str(screenshots / 'engagements-320-large-text.png'), full_page=True)
+    page.evaluate("document.documentElement.style.removeProperty('font-size')")
     page.set_viewport_size({'width': 1440, 'height': 1100})
     page.emulate_media(reduced_motion='no-preference')
     for route, title in [('targets', 'Approved target scope.'), ('exercises', 'Exercises / Attack Path.'), ('findings', 'Findings / Retests.'), ('evidence', 'Evidence workspace.')]:
