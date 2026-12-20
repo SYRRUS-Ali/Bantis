@@ -906,3 +906,6 @@ See [Engagements and local target scope](../docs/engagements.md) for startup,
 permissions, exact routes, revision conflicts, the loopback-only scope policy,
 private exports and a concrete local example. Include `engagements.sqlite3` in
 the separately managed private recovery inventory.
+See [Red Team workspace](../docs/workspace-interface.md) for the context bar,
+Targets, Exercises / Attack Path, Findings / Retests and Evidence navigation,
+visual conventions, unsupported execution states and browser checks.
