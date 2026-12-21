@@ -4,9 +4,10 @@ const Workbench = (() => {
   const get = (id) => document.getElementById(id);
   let generation = 0;
   let selected = "";
+  let launchKey = null;
   try { selected = sessionStorage.getItem("bantis-engagement") || ""; } catch {}
   function reset() {
-    generation++;
+    generation++; launchKey = null;
     get("workspace-context-refresh").disabled = false;
     selected = "";
     try { sessionStorage.removeItem("bantis-engagement"); } catch {}
@@ -35,13 +36,57 @@ const Workbench = (() => {
         card.append(node("h2", target.name), node("p", target.url), node("p", `Pinned addresses: ${target.addresses.join(", ")}`), node("p", target.target_id, "fine-print")); content.append(card);
       }
     } else if (page === "exercises") {
-      content.append(node("h2", "Execution unavailable"), node("p", "No exercise runner or live attack-path playback is connected. No run state has been inferred from saved scope."));
+      content.append(node("h2", "Controlled exercises"), node("p", "Only the registered no-op adapter is supported. Other catalog scenarios cannot be launched here."));
+      loadRuns(item, generation);
     } else if (page === "findings") {
       content.append(node("h2", "Findings and retests unavailable"), node("p", "There is no findings or retest source connected. Detection incidents are not automatically classified as confirmed findings."));
     } else if (page === "evidence") {
       content.append(node("h2", "Unassigned historical evidence"), node("p", "Existing incident and archive records have no engagement assignment. The links below browse environment-wide evidence."), link("Detection incidents", "/incidents"), link("Retained event archive", "/live-feed#archive-title"));
     }
     content.append(link("Controller audit context", "/audit-log"));
+  }
+  async function loadRuns(item, request) {
+    const content = get("workbench-content");
+    const panel = node("section"); content.append(panel);
+    try {
+      const capability = await api("/api/exercises/capabilities");
+      if (request !== generation || !state.active) return;
+      if (!capability.launch) panel.append(node("p", "Execution unavailable: disabled by host operator."));
+      if (!capability.read) return;
+      const targets = document.createElement("select"); targets.setAttribute("aria-label", "Exercise target");
+      for (const target of item.targets) targets.add(new Option(target.name, target.target_id));
+      const launch = node("button", "Start no-op exercise", "primary"); launch.type = "button";
+      launch.disabled = !item.targets.length || !item.scenario_ids.includes("noop");
+      const notice = node("p"); notice.setAttribute("role", "status");
+      launch.addEventListener("click", async () => {
+        launch.disabled = true;
+        launchKey = launchKey || crypto.randomUUID();
+        try {
+          await api(`/api/engagements/${item.engagement_id}/runs`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({target_id:targets.value, scenario_id:"noop", revision:item.revision, idempotency_key:launchKey})});
+          if (request !== generation || !state.active) return;
+          launchKey = null; open();
+        } catch (error) { if (request === generation && state.active) { notice.textContent = error.message; launch.disabled = false; } }
+      });
+      if (capability.launch) panel.append(targets, launch, notice, node("p", "Refresh context to observe worker progress. Closing this page never restarts a run."));
+      const runs = await api(`/api/exercises?engagement_id=${item.engagement_id}`);
+      if (request !== generation || !state.active) return;
+      if (!runs.length) panel.append(node("p", "No recorded exercises."));
+      for (const run of runs) {
+        const card = node("article", undefined, "evidence-entry");
+        card.append(node("h3", run.run_id), node("p", `${run.state} · Outcome: ${run.outcome || "not observed"} · Cleanup: ${run.cleanup} · Evidence: ${run.delivery} / ${run.transport.state}`));
+        card.append(node("p", `Target: ${run.target_id} · Attempt: ${run.attempt_id} · Evidence event: ${run.event_id}`, "fine-print"));
+        for (const step of run.steps) card.append(node("p", `${timelineTime(step.at)} · ${step.state} · ${step.code}`));
+        if (["queued", "running", "cancellation_requested"].includes(run.state)) {
+          const cancel = node("button", "Cancel exercise", "secondary"); cancel.type = "button";
+          cancel.addEventListener("click", async () => {
+            cancel.disabled=true;
+            try { await api(`/api/exercises/${run.run_id}/cancel`, {method:"POST"}); if (request === generation && state.active) open(); }
+            catch (error) { if (request === generation && state.active) { notice.textContent=error.message; cancel.disabled=false; } }
+          }); card.append(cancel);
+        }
+        panel.append(card);
+      }
+    } catch (error) { if (request === generation && state.active) panel.append(node("p", error.message)); }
   }
   async function open() {
     const request = ++generation;

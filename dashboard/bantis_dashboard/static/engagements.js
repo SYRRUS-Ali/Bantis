@@ -65,7 +65,7 @@ const EngagementWorkspace = (() => {
       const capabilities = await api("/api/engagements/capabilities");
       if (generation !== view.request || !state.active) return;
       view.edit = capabilities.edit_scope;
-      el("engagements-capability").textContent = capabilities.configured ? `${view.edit ? "Scope editing enabled" : "Scope viewing only; editing disabled by host"}. Exercise launch is unavailable. Loopback lab targets only.` : "Engagement storage is not configured. Set a private DASHBOARD_STATE_DIR on the host.";
+      el("engagements-capability").textContent = capabilities.configured ? `${view.edit ? "Scope editing enabled" : "Scope viewing only; editing disabled by host"}. Scope editing never starts an exercise. Loopback lab targets only.` : "Engagement storage is not configured. Set a private DASHBOARD_STATE_DIR on the host.";
       el("engagement-scenarios").replaceChildren(node("legend", "Allowed catalog scenarios"));
       for (const id of capabilities.scenario_ids) {
         const label = node("label", undefined, "permission-option");

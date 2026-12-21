@@ -480,7 +480,7 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           args=()
-          if [ "$MODE" = administrator ]; then args+=(--admin-setup); fi
+          if [ "$MODE" = administrator ]; then args+=(--admin-setup --exercises); fi
           python dashboard/scripts/browser_smoke.py --python "$(command -v python)" "${args[@]}"
 
   platform-build:

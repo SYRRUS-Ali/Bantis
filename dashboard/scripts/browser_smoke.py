@@ -1354,7 +1354,7 @@ def check_archived_timelines(page, archive_path, screenshots):
         FixtureHandler.copilot_available = True
 
 
-def check_engagements(page, origin, configured, screenshots):
+def check_engagements(page, origin, configured, screenshots, exercises=False):
     page.goto(origin + '/engagements')
     expect(page.locator('#workspace-mode')).to_have_text('SCOPE RECORDS')
     if not configured:
@@ -1439,6 +1439,12 @@ def check_engagements(page, origin, configured, screenshots):
             if screenshots:
                 page.screenshot(path=str(screenshots / f'workspace-{route}-{width}.png'), full_page=True)
         assert page.get_by_role('button', name='Start exercise', exact=True).count() == 0
+        if route == 'exercises' and exercises:
+            expect(page.locator('#workbench-content')).to_contain_text('No recorded exercises')
+            page.get_by_role('button', name='Start no-op exercise', exact=True).click()
+            expect(page.locator('#workbench-content')).to_contain_text('queued')
+            page.get_by_role('button', name='Cancel exercise', exact=True).click()
+            expect(page.locator('#workbench-content')).to_contain_text('cancelled')
     page.set_viewport_size({'width': 1440, 'height': 1100})
     page.goto(origin + '/engagements/' + identity)
     expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
@@ -1468,7 +1474,10 @@ def main():
     parser.add_argument("--incident-archive", type=Path,
                         default=ROOT / "ai-copilot/eval/sprint3_incidents.json",
                         help="Read-only retained incident/evidence JSON export for timeline checks")
+    parser.add_argument("--exercises", action="store_true", help="Check explicit no-op queue/cancel controls in administrator mode")
     args = parser.parse_args()
+    if args.exercises and not args.admin_setup:
+        parser.error("--exercises requires --admin-setup")
     with (
         tempfile.TemporaryDirectory(prefix="bantis-audit-browser-") as audit_dir,
         tempfile.TemporaryDirectory(prefix="bantis-response-browser-") as response_dir,
@@ -1492,6 +1501,8 @@ def main():
         environment = {
             **os.environ,
             "DASHBOARD_TOKEN": token,
+            "DASHBOARD_EXERCISE_ENABLED": "true" if args.exercises else "false",
+            "BANTIS_ENV": "range-local",
             "DASHBOARD_STATE_DIR": admin_dir if args.admin_setup else "",
             "BANTIS_SECRETS_KEY_FILE": "",
             "DASHBOARD_ORCHESTRATION_ENABLED": "true" if args.admin_setup else "false",
@@ -1702,7 +1713,12 @@ def create_app():
                 check_archive_pages(page)
                 check_audit_log(page, audit_path, args.screenshots)
                 check_archived_timelines(page, args.incident_archive, args.screenshots)
-                check_engagements(page, origin, args.admin_setup, args.screenshots)
+                if args.exercises:
+                    # Disposable fixture stop state, only after response-review checks finish.
+                    stop = Path(response_dir) / 'kill-switch'
+                    stop.write_text(json.dumps({'level':'auto-off','ai_off':True}))
+                    stop.chmod(0o600)
+                check_engagements(page, origin, args.admin_setup, args.screenshots, args.exercises)
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.locator("#audit-rows tr")).to_have_count(0)
                 expect(page.locator("#login-screen")).to_be_visible()
