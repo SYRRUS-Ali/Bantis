@@ -41,6 +41,8 @@ class Settings:
     orchestration_range: bool = True
     orchestration_range_port: int = 8080
     engagement_edit_enabled: bool = False
+    exercise_enabled: bool = False
+    exercise_stop_dir: Path | None = None
 
     def __post_init__(self):
         if self.state_dir is not None and not self.state_dir.is_absolute():
@@ -90,6 +92,8 @@ class Settings:
             if os.environ.get("BANTIS_SECRETS_KEY_FILE") else None,
             orchestration_enabled=os.environ.get("DASHBOARD_ORCHESTRATION_ENABLED", "false").lower() == "true",
             orchestration_range=os.environ.get("DASHBOARD_ORCHESTRATION_RANGE", "true").lower() == "true",
+            exercise_enabled=os.environ.get("DASHBOARD_EXERCISE_ENABLED", "false").lower() == "true",
+            exercise_stop_dir=Path(os.environ["BANTIS_STATE_DIR"]) if os.environ.get("BANTIS_STATE_DIR") else None,
             engagement_edit_enabled=os.environ.get("DASHBOARD_ENGAGEMENT_EDIT_ENABLED", "false").lower() == "true",
             orchestration_range_port=int(os.environ.get("DASHBOARD_RANGE_PORT", "8080")),
             poll_seconds=float(os.environ.get("DASHBOARD_POLL_SECONDS", "5")),

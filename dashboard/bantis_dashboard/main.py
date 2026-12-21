@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .exercises import Runs, Launch
 from .engagements import EngagementStore
 from .scope import SCENARIOS, DestinationCheck, EngagementInput, EngagementUpdate, TargetUpdate, validate_destination
 from .audit import AuditPage, AuditReader
@@ -124,6 +125,7 @@ def create_app(
     controller = ResponseController(settings.response_enabled)
     admin = AdminStore(settings.state_dir) if settings.state_dir else None
     engagement_store = EngagementStore(settings.state_dir) if admin else None
+    runs = Runs(settings.state_dir, engagement_store, settings.exercise_stop_dir) if engagement_store and (settings.exercise_enabled or (settings.state_dir / "exercises.sqlite3").exists()) else None
     auth_limiter = AuthLimiter()
     secret_store = SecretStore(settings.state_dir, settings.secrets_key_file) if admin else None
     permissions = PermissionsSetup(secret_store, response_enabled=settings.response_enabled) if admin else None
@@ -298,11 +300,43 @@ def create_app(
         if not settings.engagement_edit_enabled:
             raise AdminError(403, "Scope editing is disabled by the host operator")
 
+    def exercise_available():
+        if runs is None:
+            raise AdminError(403, "Exercise launch is disabled by the host operator")
+
+    def exercise_launch():
+        exercise_available()
+        if not settings.exercise_enabled:
+            raise AdminError(403, "Exercise management is disabled by the host operator")
+
+    @app.get('/api/exercises/capabilities', dependencies=[Depends(authenticated)])
+    def exercise_capabilities():
+        return {'read': runs is not None, 'launch': runs is not None and settings.exercise_enabled, 'scenario_ids': ['noop'] if runs and settings.exercise_enabled else []}
+
+    @app.post('/api/engagements/{engagement_id}/runs', status_code=202,
+              dependencies=[Depends(authenticated), Depends(exact_origin), Depends(exercise_launch)])
+    def launch_exercise(engagement_id: str, body: Launch):
+        item = runs.launch(engagement_id, body)
+        return {key:value for key,value in item.items() if key not in ('scope','target')}
+
+    @app.get('/api/exercises', dependencies=[Depends(authenticated), Depends(exercise_available)])
+    def list_exercises(engagement_id: str):
+        return runs.read(engagement_id=engagement_id)
+
+    @app.get('/api/exercises/{run_id}', dependencies=[Depends(authenticated), Depends(exercise_available)])
+    def read_exercise(run_id: str):
+        return runs.read(run_id)
+
+    @app.post('/api/exercises/{run_id}/cancel',
+              dependencies=[Depends(authenticated), Depends(exact_origin), Depends(exercise_launch)])
+    def cancel_exercise(run_id: str):
+        return runs.cancel(run_id)
+
     @app.get('/api/engagements/capabilities', dependencies=[Depends(authenticated)])
     def engagement_capabilities():
         return {'configured': engagement_store is not None,
                 'edit_scope': engagement_store is not None and settings.engagement_edit_enabled,
-                'start_exercise': False, 'scenario_ids': SCENARIOS, 'address_policy': 'loopback-only',
+                'start_exercise': runs is not None and settings.exercise_enabled, 'scenario_ids': SCENARIOS, 'address_policy': 'loopback-only',
                 'incident_assignment': 'Existing incidents remain unassigned; no historical records are modified'}
 
     @app.get('/api/engagements', dependencies=[Depends(authenticated), Depends(engagements_configured)])

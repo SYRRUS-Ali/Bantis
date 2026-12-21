@@ -15,6 +15,7 @@ _CSF_TABLE = json.loads(
 Severity = Literal["low", "medium", "high", "critical"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LIVE_DETAILS = {
+    "run_id", "step_id", "attempt_id", "engagement_id", "target_id", "execution_state", "attacker_outcome",
     "scenario",
     "status",
     "mitre_technique",

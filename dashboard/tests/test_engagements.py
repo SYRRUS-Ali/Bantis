@@ -164,7 +164,7 @@ def test_scope_preview_rejects_expiry_redirect_escape_dns_change(workspace):
         assert client.post(endpoint, json=check | change, headers=HEADERS).status_code == 422
     with pytest.raises(ValueError, match='window'):
         validate_destination(item, item['targets'][0], DestinationCheck(**check), now=datetime.now(timezone.utc) + timedelta(days=1))
-    assert client.post(f'/api/engagements/{item["engagement_id"]}/runs', headers=HEADERS).status_code == 404
+    assert client.post(f'/api/engagements/{item["engagement_id"]}/runs', headers=HEADERS).status_code == 403
 
 
 def test_invalid_catalog_window_and_limits():
