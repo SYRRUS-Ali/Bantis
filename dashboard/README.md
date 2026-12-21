@@ -909,3 +909,6 @@ the separately managed private recovery inventory.
 See [Red Team workspace](../docs/workspace-interface.md) for the context bar,
 Targets, Exercises / Attack Path, Findings / Retests and Evidence navigation,
 visual conventions, unsupported execution states and browser checks.
+[Controlled no-op exercises](../docs/exercises.md) documents the opt-in launch
+capability, separate worker, durable attempts, stop guards and evidence producer.
+Other catalog execution adapters remain blocked in this dispatcher.

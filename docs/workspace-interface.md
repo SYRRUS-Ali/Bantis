@@ -19,9 +19,11 @@ pins. Its cards show recorded target count, scope revision and whether the curre
 time lies within the approved window. Being within a window is not an execution
 grant: status, authorization and other execution guards still apply.
 
-Exercises / Attack Path has no runner or live playback source and says so.
-Findings / Retests likewise has no connected findings source. No Start button,
-fabricated run counter or simulated terminal output is displayed. Evidence links
+Exercises / Attack Path supports an explicitly enabled no-op dispatcher; see
+[controlled exercises](exercises.md). Other scenario adapters and live playback
+remain unavailable.
+Findings / Retests likewise has no connected findings source. No fabricated run counter or simulated terminal output is displayed; no-op
+Start controls appear only with the explicit host capability. Evidence links
 to environment-wide incidents and retained events, explicitly unassigned to an
 engagement. Controller audit remains reachable from the selected context.
 

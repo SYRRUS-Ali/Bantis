@@ -3,7 +3,8 @@
 The Engagements workspace records ownership, authorization, a UTC window, catalog
 scenarios and target identities before an authorized local lab exercise. Saving
 scope does not start an exercise, scan a host, resolve DNS or contact a target.
-There is no launch endpoint or launch capability in this workspace.
+Scope registration does not launch work. A separate opt-in
+[no-op exercise dispatcher](exercises.md) supplies explicit run controls.
 
 ## Enable and sign in
 
@@ -140,8 +141,8 @@ Every route below requires an existing dashboard session. All POST/PUT/DELETE
 requests also require the exact dashboard `Origin`. Scope mutations additionally
 require the host edit permission. Validation errors return 422 without echoing
 private input; stale revisions and duplicate identities return 409; foreign,
-deleted or missing IDs return 404. Missing storage returns 503. No launch route
-exists.
+deleted or missing IDs return 404. Missing storage returns 503. Separate no-op run routes require their own host capability; see
+[controlled exercises](exercises.md).
 
 | Method | Route | Contract |
 |---|---|---|
