@@ -1354,7 +1354,80 @@ def check_archived_timelines(page, archive_path, screenshots):
         FixtureHandler.copilot_available = True
 
 
-def check_engagements(page, origin, configured, screenshots, exercises=False):
+def check_attack_path(page, origin, screenshots, worker):
+    path = page.get_by_role('region', name='Attack Path', exact=True)
+    picker = path.get_by_label('Recorded exercise')
+    expect(path.locator('.path-evidence')).to_contain_text('cancelled')
+    cancelled = picker.input_value()
+    picker.select_option('preview')
+    expect(path).to_contain_text('Fixture preview')
+    expect(path).to_contain_text('Outcome uncertain')
+    expect(path).to_contain_text('.123456 UTC')
+    picker.select_option(cancelled)
+    page.get_by_role('button', name='Start no-op exercise', exact=True).click()
+    expect(path).to_contain_text('Live observation')
+    identity = picker.input_value()
+    url = origin + '/api/exercises/' + identity
+    queued = page.request.get(url).json()
+    # Duplicate, disconnected and incomplete reads must not advance the cursor.
+    snapshots = [queued, None]
+
+    def read(route):
+        assert route.request.method == 'GET'
+        if not snapshots:
+            route.continue_()
+            return
+        data = snapshots.pop(0)
+        if data is None:
+            route.fulfill(status=503, json={})
+        else:
+            route.fulfill(json=data)
+
+    page.route(url, read)
+    worker()
+    saved = page.request.get(url).json()
+    assert saved['state'] == 'completed' and saved['outcome'] == 'not_applicable'
+    snapshots.append({**saved, 'steps': saved['steps'][::2]})
+    expect(path).to_contain_text('Stale or incomplete', timeout=7000)
+    expect(path.locator('.path-steps li')).to_have_count(1)
+    expect(path).to_contain_text('Archive replay', timeout=7000)
+    page.unroute(url)
+    assert not snapshots
+    expect(path.locator('.path-steps li')).to_have_count(3)
+    evidence = path.locator('.path-evidence')
+    expected = evidence.inner_text()
+    assert saved['event_id'] in expected and saved['attempt_id'] in expected
+    for rate in ('2', '4'):
+        path.get_by_label('Playback speed').select_option(rate)
+        path.get_by_role('button', name='Play', exact=True).click()
+        expect(path).to_contain_text('Step 1 of 3')
+        expect(path).to_contain_text('Step 3 of 3')
+        assert evidence.inner_text() == expected
+    path.get_by_label('Playback speed').select_option('1')
+    path.get_by_role('button', name='Restart playback').press('Enter')
+    path.get_by_role('button', name='Play', exact=True).click()
+    path.get_by_role('button', name='Pause', exact=True).press('Enter')
+    path.get_by_role('button', name='Next step').press('Enter')
+    expect(evidence).to_contain_text(saved['steps'][1]['step_id'])
+    path.locator('summary').click()
+    expect(path.locator('pre')).to_contain_text('def work_once')
+    page.emulate_media(reduced_motion='reduce')
+    for width in (1440, 768, 390, 320):
+        page.set_viewport_size({'width': width, 'height': 900})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        assert path.locator('[aria-current]').evaluate("el => getComputedStyle(el).animationName") == 'none'
+        if screenshots:
+            path.locator('details').evaluate('el => el.open = false')
+            path.screenshot(path=str(screenshots / f'attack-path-{width}.png'))
+    page.emulate_media(reduced_motion='no-preference')
+    picker.select_option(cancelled)
+    picker.select_option(identity)
+    expect(evidence).to_contain_text(saved['event_id'])
+    assert page.request.get(url).json() == saved
+    print('PASS: recorded no-op playback, fixture preview, resync, keyboard and mobile')
+
+
+def check_engagements(page, origin, configured, screenshots, worker=None):
     page.goto(origin + '/engagements')
     expect(page.locator('#workspace-mode')).to_have_text('SCOPE RECORDS')
     if not configured:
@@ -1439,12 +1512,13 @@ def check_engagements(page, origin, configured, screenshots, exercises=False):
             if screenshots:
                 page.screenshot(path=str(screenshots / f'workspace-{route}-{width}.png'), full_page=True)
         assert page.get_by_role('button', name='Start exercise', exact=True).count() == 0
-        if route == 'exercises' and exercises:
+        if route == 'exercises' and worker:
             expect(page.locator('#workbench-content')).to_contain_text('No recorded exercises')
             page.get_by_role('button', name='Start no-op exercise', exact=True).click()
             expect(page.locator('#workbench-content')).to_contain_text('queued')
             page.get_by_role('button', name='Cancel exercise', exact=True).click()
             expect(page.locator('#workbench-content')).to_contain_text('cancelled')
+            check_attack_path(page, origin, screenshots, worker)
     page.set_viewport_size({'width': 1440, 'height': 1100})
     page.goto(origin + '/engagements/' + identity)
     expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
@@ -1718,7 +1792,15 @@ def create_app():
                     stop = Path(response_dir) / 'kill-switch'
                     stop.write_text(json.dumps({'level':'auto-off','ai_off':True}))
                     stop.chmod(0o600)
-                check_engagements(page, origin, args.admin_setup, args.screenshots, args.exercises)
+                def run_worker():
+                    subprocess.run(
+                        [args.python, "-m", "bantis_dashboard.exercise_worker", "--once"],
+                        env={**environment, "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "dashboard")])},
+                        cwd=ROOT, check=True, timeout=15,
+                    )
+
+                check_engagements(page, origin, args.admin_setup, args.screenshots,
+                                  run_worker if args.exercises else None)
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.locator("#audit-rows tr")).to_have_count(0)
                 expect(page.locator("#login-screen")).to_be_visible()
