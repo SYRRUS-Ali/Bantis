@@ -110,8 +110,8 @@ or authorize another attempt. Inspect the outbox with the same command plus
 Sign in, create an authorized current engagement allowing `noop`, register a
 loopback target, and open `/exercises`. Select that engagement. With the host
 capability enabled, choose a target and explicitly press **Start no-op exercise**.
-Refresh context to observe queued/running/terminal records and timestamped step
-codes. **Cancel exercise** requests cancellation; selecting another page or
+The selected active run refreshes automatically. Use **Refresh context** for new
+runs or later delivery changes. **Cancel exercise** requests cancellation; selecting another page or
 Code/M8 never executes anything. All target URLs here remain metadata.
 
 API routes: POST `/api/engagements/{id}/runs`, GET `/api/exercises?engagement_id=...`,
@@ -130,5 +130,47 @@ cancellation races, failed evidence enqueue, authorization and the real register
 no-op/environment guard. They do not validate package tools, child process cleanup,
 network timeout handling or Git-mutating attacks. Those execution adapters and
 a combined browser-to-worker-to-Detection Engine receipt drill remain additional
-operator checks. Browser queue/cancel controls and the real no-op worker process
-are tested separately.
+operator checks.
+
+## Attack Path
+
+Open **Exercises → Attack Path** and select a run from the latest 50 for the
+engagement. The target name, target ID and approved revision come from the
+launch snapshot. The selector also offers a separate **Fixture preview** of an
+interrupted worker. Preview data stays in the browser and has no delivery or
+execution authority.
+
+**Live observation** reads the selected active run every two seconds. The view
+accepts a complete ordered snapshot with matching IDs, a contiguous sequence
+and the previously observed prefix. A failed or inconsistent read retains the
+last good path with a stale warning. Recovery reads the full run again. A bad
+initial history requires **Refresh context**. Sequence numbers are one-based
+positions in the stored array, not independent proof of storage integrity.
+A fast worker can finish between polls. All retained steps still appear.
+
+**Archive replay** moves a cursor through those observations. Use **Play**,
+**Pause**, **Previous step**, **Next step**, **Restart playback** or select a
+step directly. **Follow latest** returns to the live edge of an active run.
+Speed changes the display interval (1.6 seconds per step at 1×). Recorded times
+keep their original precision and order. The latest record stays visible while
+inspecting earlier steps. The list shows up to seven adjacent observations.
+Keyboard controls work with motion disabled.
+
+Each node shows its observation and attempt IDs. Only the terminal observation
+references the outgoing event. Dispatch intent is not proof of a target effect.
+A completed no-op carries no attacker objective. **Code** uses authenticated
+GET `/api/exercises/{run_id}/steps/{step_id}/code` to show a fixed, bounded
+current-checkout excerpt, not a historical source snapshot. No technique,
+incident membership or compliance result is inferred from the scenario name.
+
+To reproduce the disposable administrator browser check from the repository root
+with the dashboard dependencies installed:
+
+```bash
+dashboard/.venv/bin/python -m pip install -r .github/requirements-browser.txt
+dashboard/.venv/bin/python -m playwright install chromium
+dashboard/.venv/bin/python dashboard/scripts/browser_smoke.py --python "$PWD/dashboard/.venv/bin/python" --admin-setup --exercises --screenshots /tmp/bantis-path-shots
+```
+
+The check runs the registered no-op once against disposable state. It simulates
+read failures separately and does not send evidence to a Detection Engine.
