@@ -2,11 +2,13 @@
 
 const Workbench = (() => {
   const get = (id) => document.getElementById(id);
+  let closePath;
   let generation = 0;
   let selected = "";
   let launchKey = null;
   try { selected = sessionStorage.getItem("bantis-engagement") || ""; } catch {}
   function reset() {
+    closePath?.();
     generation++; launchKey = null;
     get("workspace-context-refresh").disabled = false;
     selected = "";
@@ -67,28 +69,27 @@ const Workbench = (() => {
           launchKey = null; open();
         } catch (error) { if (request === generation && state.active) { notice.textContent = error.message; launch.disabled = false; } }
       });
-      if (capability.launch) panel.append(targets, launch, notice, node("p", "Refresh context to observe worker progress. Closing this page never restarts a run."));
+      if (capability.launch) panel.append(targets, launch, notice, node("p", "Active runs refresh automatically. Refresh context for transport updates. Closing this page never restarts a run."));
       const runs = await api(`/api/exercises?engagement_id=${item.engagement_id}`);
       if (request !== generation || !state.active) return;
       if (!runs.length) panel.append(node("p", "No recorded exercises."));
-      for (const run of runs) {
-        const card = node("article", undefined, "evidence-entry");
-        card.append(node("h3", run.run_id), node("p", `${run.state} · Outcome: ${run.outcome || "not observed"} · Cleanup: ${run.cleanup} · Evidence: ${run.delivery} / ${run.transport.state}`));
-        card.append(node("p", `Target: ${run.target_id} · Attempt: ${run.attempt_id} · Evidence event: ${run.event_id}`, "fine-print"));
-        for (const step of run.steps) card.append(node("p", `${timelineTime(step.at)} · ${step.state} · ${step.code}`));
-        if (["queued", "running", "cancellation_requested"].includes(run.state)) {
-          const cancel = node("button", "Cancel exercise", "secondary"); cancel.type = "button";
-          cancel.addEventListener("click", async () => {
-            cancel.disabled=true;
-            try { await api(`/api/exercises/${run.run_id}/cancel`, {method:"POST"}); if (request === generation && state.active) open(); }
-            catch (error) { if (request === generation && state.active) { notice.textContent=error.message; cancel.disabled=false; } }
-          }); card.append(cancel);
+      closePath = attackPath(panel, runs, capability.launch ? async (run, cancel) => {
+        cancel.disabled = true;
+        try {
+          await api(`/api/exercises/${run.run_id}/cancel`, {method:"POST"});
+          if (request === generation && state.active) open();
+        } catch (error) {
+          if (request === generation && state.active) {
+            notice.textContent = error.message;
+            cancel.disabled = false;
+          }
         }
-        panel.append(card);
-      }
+      } : null);
     } catch (error) { if (request === generation && state.active) panel.append(node("p", error.message)); }
   }
   async function open() {
+    closePath?.();
+    get("workbench-content").replaceChildren();
     const request = ++generation;
     get("workspace-context-status").textContent = "Refreshing engagement context…";
     get("workspace-context-refresh").disabled = true;

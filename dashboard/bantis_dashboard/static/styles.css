@@ -836,3 +836,36 @@ textarea:focus-visible { outline:3px solid #913343; outline-offset:3px; }
   #engagements-view .analysis-panel { padding: 14px; }
   #engagements-view fieldset { padding: 10px; }
 }
+.attack-path { margin-block:2rem; min-width:0; }
+.attack-path select, .attack-path button { max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.attack-path > select { width:100%; text-overflow:ellipsis; }
+.path-status { font-weight:700; border-left:4px solid var(--navy); padding-left:.8rem; }
+.path-controls, .path-steps { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
+.path-controls select { width:auto; }
+.path-steps { list-style:none; padding:0; gap:1.5rem; align-items:stretch; }
+.path-steps li { position:relative; flex:1 1 13rem; min-width:0; }
+.path-steps li + li::before {
+  content:""; position:absolute; top:50%; right:100%; width:1.5rem;
+  height:2px; background:var(--muted); transform-origin:left;
+}
+.path-steps button { width:100%; height:100%; text-align:left; display:block; padding:1.1rem; }
+.path-steps small { display:block; margin-top:.6rem; font-weight:400; }
+.path-steps [aria-current] { color:white; background:var(--navy); box-shadow:inset 0 4px var(--accent); }
+.path-evidence { border:1px solid var(--line); border-radius:.7rem; padding:1rem; background:white; margin-bottom:1rem; }
+.path-evidence h3 { margin:0; }
+.path-evidence p { font-size:.92rem; margin:.3rem 0; }
+.path-evidence summary { cursor:pointer; font-weight:650; padding-block:.8rem; }
+.path-evidence pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24rem; overflow:auto; }
+.path-warning { color:#804008; border-color:#a5662b; }
+@media (prefers-reduced-motion:no-preference) {
+  .path-steps [aria-current] { animation:panel-enter .24s ease-out; }
+  .path-steps li:has([aria-current])::before { animation:path-connect .24s ease-out; }
+  @keyframes path-connect { from { transform:scaleX(0); } }
+}
+@media(max-width:900px) {
+  .path-steps { flex-direction:column; }
+  .path-steps li { flex:auto; }
+  .path-steps li + li::before { top:auto; bottom:100%; right:50%; height:1.5rem; width:2px; }
+  .path-controls > * { flex:1 1 8rem; }
+  #workbench-content { padding:1rem; }
+}
