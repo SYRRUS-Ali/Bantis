@@ -42,7 +42,7 @@ from .secret_store import SecretStore
 from .orchestration import Orchestrator, StartServices
 from .telegram_setup import TelegramSave, TelegramSetup, TelegramTest
 from .walkthrough import aggregate
-from .source_code import Stage, stage_code
+from .source_code import Stage, exercise_code, stage_code
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "bantis_dashboard_session"
@@ -326,6 +326,14 @@ def create_app(
     @app.get('/api/exercises/{run_id}', dependencies=[Depends(authenticated), Depends(exercise_available)])
     def read_exercise(run_id: str):
         return runs.read(run_id)
+
+    @app.get('/api/exercises/{run_id}/steps/{step_id}/code',
+             dependencies=[Depends(authenticated), Depends(exercise_available)])
+    def exercise_step_code(run_id: str, step_id: str):
+        for step in runs.read(run_id)['steps']:
+            if step['step_id'] == step_id:
+                return exercise_code(step['code'])
+        raise AdminError(404, 'Exercise observation not found')
 
     @app.post('/api/exercises/{run_id}/cancel',
               dependencies=[Depends(authenticated), Depends(exact_origin), Depends(exercise_launch)])

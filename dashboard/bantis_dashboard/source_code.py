@@ -68,3 +68,23 @@ def stage_code(stage: Stage) -> dict:
     return {"schema_version": 1, "stage": stage,
             "observed_at": datetime.now(timezone.utc).isoformat(),
             "snippets": [_excerpt(*source) for source in SOURCES[stage]]}
+
+
+def exercise_code(code: str) -> dict:
+    """Resolve only known observation codes to current checkout symbols."""
+    symbol = {
+        "launch_accepted": "Runs.launch",
+        "owned_scenario_adapter_unavailable": "Runs.launch",
+        "cancellation_confirmed_before_dispatch": "Runs.cancel",
+        "awaiting_worker_confirmation": "Runs.cancel",
+        "worker_ownership_lost_no_retry": "Runs.work_once",
+        "scope_or_stop_revalidation_failed": "Runs.work_once",
+        "dispatch_intent_committed": "Runs.work_once",
+        "scenario_returned": "Runs.work_once",
+        "adapter_error_output_omitted": "Runs.work_once",
+        "cancellation_confirmed_after_noop_return": "Runs.work_once",
+    }.get(code)
+    if symbol is None:
+        return {"status": "unavailable", "code": None, "detail": "No source mapping for this observation."}
+    return _excerpt("dashboard/bantis_dashboard/exercises.py", symbol,
+                    "Current observation logic, independent of the recorded deployment.")

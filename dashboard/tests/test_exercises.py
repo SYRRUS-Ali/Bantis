@@ -145,7 +145,18 @@ def test_http_launch_and_disposable_worker_process(setup):
         subprocess.run([sys.executable,'-m','bantis_dashboard.exercise_worker','--once'],cwd=root,env=env,capture_output=True,check=True,timeout=15)
         saved=client.get('/api/exercises/'+result['run_id']).json()
         assert saved['state']=='completed' and saved['transport']['state']=='pending'
+        assert saved['target_name'] == 'Synthetic' and saved['scope_revision'] == 2
+        assert saved['step_count'] == 3
+        assert [step['sequence'] for step in saved['steps']] == [1, 2, 3]
+        path = '/api/exercises/' + result['run_id'] + '/steps/'
+        for step, symbol in zip(saved['steps'], ['Runs.launch', 'Runs.work_once', 'Runs.work_once']):
+            url = path + step['step_id'] + '/code'
+            excerpt = client.get(url).json()
+            assert excerpt['symbol'] == symbol and step['code'] in excerpt['code']
+        assert client.get(path + 'missing/code').status_code == 404
         assert client.post('/api/engagements/'+item['engagement_id']+'/runs',json=body.model_dump(),headers={'Origin':ORIGIN}).json()['run_id']==result['run_id']
+        client.cookies.clear()
+        assert client.get(url).status_code == 401
 
 
 def test_other_catalog_adapters_are_recorded_blocked_never_executed(setup):
@@ -193,3 +204,10 @@ def test_expired_window_and_foreign_target_block_launch(setup):
         runs.launch(item['engagement_id'],body.model_copy(update={'revision':updated['revision']}))
     with pytest.raises(AdminError):
         runs.launch(item['engagement_id'],body.model_copy(update={'target_id':'tgt_'+'f'*32}))
+
+
+def test_unknown_observation_has_no_source_mapping():
+    from bantis_dashboard.source_code import exercise_code
+
+    assert exercise_code("unrecognized")["code"] is None
+    assert exercise_code("awaiting_worker_confirmation")["symbol"] == "Runs.cancel"

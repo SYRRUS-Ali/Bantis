@@ -142,7 +142,12 @@ class Runs:
             # Scope authorization material remains private; retain snapshot in storage.
             public = [{k:v for k,v in r.items() if k not in ('scope','target')} for r in items]
             outbox = self.path.parent / 'exercise-outbox.sqlite3'
-            for record in public:
+            for record, stored in zip(public, items):
+                record['target_name'] = stored['target']['name']
+                record['scope_revision'] = stored['scope']['revision']
+                record['step_count'] = len(record['steps'])
+                for sequence, step in enumerate(record['steps'], 1):
+                    step['sequence'] = sequence
                 record['transport'] = {'state':'not_observed'}
                 if outbox.exists():
                     try:
