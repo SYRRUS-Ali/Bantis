@@ -16,6 +16,8 @@ function attackPath(panel, runs, onCancel) {
   for (const run of runs) picker.add(new Option(`${timelineTime(run.created_at)} · ${run.scenario_id} · ${run.run_id}`, run.run_id));
   picker.add(new Option("Fixture preview · interrupted worker", "preview"));
   if (!runs.length) picker.add(new Option("Choose a preview", "", true, true), 0);
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (runs.some(run => run.run_id === params.get("run"))) picker.value = params.get("run");
   const path = node("div");
   root.append(node("h2", "Attack Path"), picker, path);
   let dispose = () => {};
@@ -27,7 +29,9 @@ function attackPath(panel, runs, onCancel) {
     const preview = picker.value === "preview";
     let run = preview ? fixture() : runs.find(item => item.run_id === picker.value);
     let index = run.steps.length - 1;
-    let following = active(run);
+    const requested = run.run_id === params.get("run") ? run.steps.findIndex(step => step.step_id === params.get("step")) : -1;
+    if (requested >= 0) index = requested;
+    let following = active(run) && requested < 0;
     let timer, poll, stopped = false, stale = false;
     const controller = new AbortController();
     dispose = () => {
@@ -134,6 +138,11 @@ function attackPath(panel, runs, onCancel) {
       }[step.state];
       if (context) evidence.append(node("p", context));
       if (preview) return;
+      if (!active(run)) {
+        const finding = node("a", "Review in Findings", "workbench-link");
+        finding.href = `/findings#run=${run.run_id}&step=${step.step_id}`;
+        evidence.append(finding);
+      }
       const code = node("details");
       code.append(node("summary", "Code · current checkout"));
       code.ontoggle = async () => {
