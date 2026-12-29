@@ -54,6 +54,10 @@ def permitted(stop_dir):
         raise AdminError(409, 'Controller stop state blocks exercise dispatch') from None
 
 
+class CleanupFailed(Exception):
+    """An adapter could not finish its cleanup hook."""
+
+
 class Runs:
     def __init__(self, directory, engagements, stop_dir):
         self.path = directory / 'exercises.sqlite3'
@@ -219,6 +223,7 @@ class Runs:
                 except (AdminError,ValueError):
                     self.observation(item,'blocked','scope_or_stop_revalidation_failed'); self.save(db,item); return True
                 self.observation(item,'running','dispatch_intent_committed'); self.save(db,item)
+            cleanup = "not_required"
             # The only production adapter is bounded no-op, with no child process or target effect.
             try:
                 permitted(self.stop_dir)
@@ -226,13 +231,16 @@ class Runs:
                 if outcome not in ('not_applicable','defended','attack_succeeded'):
                     raise ValueError('invalid outcome')
                 state,code='completed','scenario_returned'
+            except CleanupFailed:
+                state, code = "failed", "adapter_cleanup_failed"
+                cleanup, outcome = "failed", "execution_error"
             except Exception:
                 outcome='execution_error'; state,code='failed','adapter_error_output_omitted'
             with self.connection() as db:
                 latest=json.loads(db.execute('SELECT payload FROM runs WHERE id=?',(item['run_id'],)).fetchone()[0])
-                if latest['state']=='cancellation_requested':
+                if latest['state']=='cancellation_requested' and state == 'completed':
                     state,code='cancelled','cancellation_confirmed_after_noop_return'
-                item=latest; item['outcome']=outcome; item['cleanup']='not_required'
+                item=latest; item['outcome']=outcome; item['cleanup']=cleanup
                 self.observation(item,state,code); self.save(db,item)
             return True
 

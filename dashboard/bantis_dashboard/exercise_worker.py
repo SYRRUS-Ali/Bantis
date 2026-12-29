@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .engagements import EngagementStore
-from .exercises import Runs
+from .exercises import CleanupFailed, Runs
 
 
 def noop():
@@ -19,7 +19,10 @@ def noop():
             raise ValueError('No-op adapter failed')
         return 'not_applicable'
     finally:
-        scenario.cleanup()
+        try:
+            scenario.cleanup()
+        except Exception:
+            raise CleanupFailed from None
 
 
 def main():

@@ -81,6 +81,7 @@ def exercise_code(code: str) -> dict:
         "scope_or_stop_revalidation_failed": "Runs.work_once",
         "dispatch_intent_committed": "Runs.work_once",
         "scenario_returned": "Runs.work_once",
+        "adapter_cleanup_failed": "Runs.work_once",
         "adapter_error_output_omitted": "Runs.work_once",
         "cancellation_confirmed_after_noop_return": "Runs.work_once",
     }.get(code)

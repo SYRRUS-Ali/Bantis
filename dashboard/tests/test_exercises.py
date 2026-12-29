@@ -211,3 +211,51 @@ def test_unknown_observation_has_no_source_mapping():
 
     assert exercise_code("unrecognized")["code"] is None
     assert exercise_code("awaiting_worker_confirmation")["symbol"] == "Runs.cancel"
+
+def test_cleanup_failure_survives_cancellation_and_restart(setup, monkeypatch):
+    from bantis_dashboard.exercise_worker import noop
+    runs, item, body, stop = setup
+    run = runs.launch(item["engagement_id"], body)
+    noop()  # Load the registered adapter before replacing its cleanup hook.
+    from scenarios.noop import NoopScenario
+
+    def fail_cleanup(self):
+        runs.cancel(run["run_id"])
+        raise RuntimeError("private cleanup output")
+
+    monkeypatch.setattr(NoopScenario, "cleanup", fail_cleanup)
+    assert runs.work_once(noop)
+    restarted = Runs(runs.path.parent, runs.engagements, stop)
+    saved = restarted.read(run["run_id"])
+    assert saved["cleanup"] == "failed"
+    assert saved["state"] == "failed" and saved["outcome"] == "execution_error"
+    assert "private cleanup output" not in json.dumps(saved)
+    assert not restarted.work_once(lambda: pytest.fail("Failed cleanup replayed"))
+
+
+def test_corrupt_exercise_database_is_not_recreated(setup):
+    runs, _, _, stop = setup
+    runs.path.write_bytes(b"invalid fixture database")
+    with pytest.raises(AdminError) as error:
+        Runs(runs.path.parent, runs.engagements, stop)
+    assert error.value.status == 503
+    assert runs.path.read_bytes() == b"invalid fixture database"
+
+
+def test_full_queue_retries_only_publication(setup, monkeypatch):
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+    from event_delivery import Outbox
+    runs, item, body, stop = setup
+    run = runs.launch(item["engagement_id"], body)
+    assert runs.work_once(lambda: "not_applicable")
+    path = runs.path.parent / "exercise-outbox.sqlite3"
+    box = Outbox(path, limit=1)
+    box.enqueue({"event_id": "occupied"})
+    runs.publish(box)
+    assert runs.read(run["run_id"])["delivery"] == "enqueue_failed"
+    restarted = Runs(runs.path.parent, runs.engagements, stop)
+    assert not restarted.work_once(lambda: pytest.fail("Publication replayed execution"))
+    restarted.publish(Outbox(path, limit=2))
+    assert box.status() == {"pending": 2}
+    assert restarted.read(run["run_id"])["transport"]["state"] == "pending"
