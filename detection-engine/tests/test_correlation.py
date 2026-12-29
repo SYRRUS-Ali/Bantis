@@ -601,3 +601,16 @@ def test_a_sender_claiming_future_timestamps_cannot_hold_its_burst_back():
     incidents = correlate(events, now=_at(10 + SAME_SOURCE_WINDOW_SECONDS))
 
     assert [sorted(i.correlated_event_ids) for i in incidents] == [["a", "b"]]
+
+def test_noop_observations_do_not_create_or_extend_attack_bursts():
+    observations = [_event(f"noop-{i}", "attack-sim", "exercise_observation", i, "noop")
+                    for i in range(2)]
+    for event in observations:
+        event.details = {"scenario": "noop", "execution_state": "completed", "attacker_outcome": "not_applicable"}
+    attempts = [_event(f"signal-{i}", "attack-sim", "attack_scenario_run", i, "typosquatting")
+                for i in range(2)]
+    for now in (None, _T0 + timedelta(seconds=120)):
+        assert not correlate(observations, now=now, rules=[])
+        assert not correlate(observations + attempts[:1], now=now, rules=[])
+        incident, = correlate(observations + attempts, now=now, rules=[])
+        assert set(incident.correlated_event_ids) == {"signal-0", "signal-1"}

@@ -24,7 +24,8 @@ _UNTRUSTED_REGISTRY_MITRE_TECHNIQUE = "T1195.002"
 
 TRUSTED_REGISTRIES = {"docker.io", "ghcr.io"}
 
-_SAME_SOURCE_EXCLUDED_EVENT_TYPES = {"http_request"}
+# Worker lifecycle records retain receipts but are not attack signals.
+_SAME_SOURCE_EXCLUDED_EVENT_TYPES = {"http_request", "exercise_observation"}
 
 
 def _scenario_name(event: EventORM) -> str | None:
