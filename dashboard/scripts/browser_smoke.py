@@ -1427,6 +1427,50 @@ def check_attack_path(page, origin, screenshots, worker):
     print('PASS: recorded no-op playback, fixture preview, resync, keyboard and mobile')
 
 
+def check_findings(page, origin, screenshots, worker):
+    page.get_by_role('link', name='Review in Findings').click()
+    root = page.locator('.findings')
+    expect(root.get_by_label('Recorded run')).not_to_have_value('')
+    for label, value in [('Title', 'Synthetic worker review'), ('Affected surface', 'Disposable local worker'),
+                         ('Observed behavior', '<script>unsafe()</script>\nNo target effect observed'),
+                         ('Severity justification', 'No impact demonstrated'), ('Remediation', 'Check the next observation')]:
+        root.get_by_label(label, exact=True).fill(value)
+    root.get_by_role('button', name='Save candidate').click()
+    expect(root.locator('.finding-detail')).to_contain_text('<script>unsafe()</script>')
+    assert not root.locator('script').count()
+    for decision in ('confirmed', 'remediation'):
+        root.get_by_label('Decision', exact=True).select_option(decision)
+        root.get_by_label('Reason').fill('Synthetic fixture review')
+        root.get_by_role('button', name='Save review').click()
+        expect(root.locator('.finding-detail')).to_contain_text(decision + ' · Revision')
+    root.get_by_role('link', name='Inspect original observation').click()
+    expect(page.locator('.path-evidence')).to_contain_text('scenario returned')
+    assert '#run=' in page.url
+    page.get_by_role('button', name='Start no-op exercise', exact=True).click()
+    expect(page.locator('.path-status')).to_contain_text('Live observation')
+    worker()
+    expect(page.locator('.path-status')).to_contain_text('Archive replay')
+    page.goto(origin + '/findings')
+    root.get_by_label('Filter by state').select_option('remediation')
+    root.get_by_role('button', name='Synthetic worker review', exact=False).click()
+    root.get_by_label('Recorded run').select_option(index=1)
+    root.get_by_label('Reason').fill('token=synthetic-private-value')
+    root.get_by_role('button', name='Record retest').click()
+    expect(root.locator('.finding-detail')).to_contain_text('inconclusive · Revision 4')
+    expect(root.locator('.finding-detail')).to_contain_text('[redacted]')
+    report = page.request.get(origin + root.get_by_text('Export redacted JSON').get_attribute('href'))
+    assert report.ok and report.json()['state'] == 'inconclusive'
+    assert 'synthetic-private-value' not in report.text()
+    if screenshots:
+        (screenshots / 'synthetic-finding.json').write_bytes(report.body())
+    for width in (1440, 768, 390, 320):
+        page.set_viewport_size({'width': width, 'height': 900})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        if screenshots:
+            root.screenshot(path=str(screenshots / f'findings-{width}.png'))
+    print('PASS: synthetic finding, operator review, no-op retest, safe output and JSON export')
+
+
 def check_engagements(page, origin, configured, screenshots, worker=None):
     page.goto(origin + '/engagements')
     expect(page.locator('#workspace-mode')).to_have_text('SCOPE RECORDS')
@@ -1519,6 +1563,7 @@ def check_engagements(page, origin, configured, screenshots, worker=None):
             page.get_by_role('button', name='Cancel exercise', exact=True).click()
             expect(page.locator('#workbench-content')).to_contain_text('cancelled')
             check_attack_path(page, origin, screenshots, worker)
+            check_findings(page, origin, screenshots, worker)
     page.set_viewport_size({'width': 1440, 'height': 1100})
     page.goto(origin + '/engagements/' + identity)
     expect(page.locator('#engagement-identity')).to_contain_text('Scope revision 4')
@@ -1575,6 +1620,7 @@ def main():
         environment = {
             **os.environ,
             "DASHBOARD_TOKEN": token,
+            "DASHBOARD_FINDINGS_ENABLED": "true" if args.exercises else "false",
             "DASHBOARD_EXERCISE_ENABLED": "true" if args.exercises else "false",
             "BANTIS_ENV": "range-local",
             "DASHBOARD_STATE_DIR": admin_dir if args.admin_setup else "",
