@@ -113,25 +113,13 @@ success: no-op scenario executed
 
 ## Detection Engine forwarding
 
-Optional — set `DETECTION_ENGINE_URL` and every scenario's
-`log_result()` event is forwarded to
-[`detection-engine`](../detection-engine)'s `POST /events` in real time:
-
-```bash
-export BANTIS_ENV=range-local
-export DETECTION_ENGINE_URL=http://localhost:8000
-python cli.py run malicious-dependency
-```
-
-Leave it unset and nothing changes — forwarding only activates when the
-CLI is run directly (`python cli.py ...`), never when a test calls
-`cli.main([...])` in-process, so the test suite's own logging capture is
-never affected by this. `logging_config.py`'s `DetectionEngineHandler`
-only forwards **envelope-shaped** records (ones carrying an `event_id`)
-— a bare `logger.warning()` call, like the ones scenarios make on a
-cleanup failure, is correctly skipped rather than rejected by
-`/events`' required fields. Full detail on the forwarding contract:
-[`detection-engine/README.md`](../detection-engine/README.md#status).
+Forwarding requires `DETECTION_ENGINE_URL`, a private `EVENT_OUTBOX_PATH` and
+`EVENT_PRODUCER_TOKEN_FILE` for a producer authorized for `attack-sim`.
+Only envelope records with an event ID enter the queue. A short-lived CLI
+process can exit before the HTTP acknowledgement. Follow the
+[delivery guide](../docs/event-delivery.md) to drain pending events and
+verify receipts. The [workbench worker](../docs/exercises.md) has its own
+outbox and only dispatches the registered no-op.
 
 ## Known issues
 

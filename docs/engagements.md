@@ -56,8 +56,8 @@ Starting services does not run a scenario.
    select Active and explicitly confirm authorization. An active label alone
    does not make an expired/future window valid or start a process.
 5. Register **Local Range**, URL `http://127.0.0.1:8080/`, pin `127.0.0.1`.
-   Registration succeeds without a server on that port. A future exercise would
-   require an explicitly authorized isolated Range there.
+   Registration and the supported no-op do not contact that address.
+   Registration alone grants no authority to run work.
 6. Inspect the stable `eng_...` and `tgt_...` IDs and increasing scope revision.
    Edit a target, refresh, and load **Safe scope export**. Owner, authorizer,
    confirmation and authorization reference fields are omitted from that export.
@@ -177,10 +177,9 @@ Preview example, replacing the target ID with one returned by registration:
 }
 ```
 
-The retained IDs form the ownership boundary for future run, evidence, finding
-and retest records. `EngagementStore.reference` validates both IDs in one read
-snapshot; future writers must store both explicitly and bind their accepted
-scope revision. Existing incidents are left unchanged and accessible through
+The retained IDs bind runs, findings and retests to the approved scope.
+`EngagementStore.reference` validates both IDs in one read snapshot.
+The dispatcher records the accepted revision and rechecks it before dispatch. Existing incidents are left unchanged and accessible through
 **Incidents** as unassigned evidence. No historical record is silently assigned
 to a newly created engagement; there is no automatic matching by hostname.
 
@@ -207,5 +206,5 @@ cleanup, desktop/tablet/mobile and reduced motion. Backend fixtures cover
 session/origin/edit authorization, scope expiry, redirect and address escape,
 cross-engagement IDs, persistence, unknown/missing storage and unchanged old
 incident access. Scenario catalog IDs are checked against the registered source.
-Full deployment recovery and any future exercise execution require separate
-operator verification.
+The [workbench validation](workbench-validation.md) covers no-op dispatch.
+Full deployment recovery requires separate operator verification.

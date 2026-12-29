@@ -1,21 +1,29 @@
-# Dashboard Foundation
+# Bantis dashboard
+
+Start with the [workbench operating guide](../docs/workbench-operations.md)
+for a fresh administrator lab, the separate no-op worker, authenticated event
+delivery, troubleshooting and shutdown. The [validation record](../docs/workbench-validation.md)
+distinguishes fixture services from measured delivery and container checks.
+
+Scope editing, no-op launch and finding review have separate host permissions.
+Enable only the required switches before startup. Existing observations remain
+readable when writes are disabled. Attack Path displays the recorded service
+version for new steps. Missing revision metadata means the build is unknown.
+The incident walkthrough remains separate from exercise playback.
 
 See the [M9 interactive timeline guide](../docs/interactive-timeline.md) for the
 complete five-stage walkthrough, Code/M8 layers, service setup and verification.
 
-A separate FastAPI service serves the initial dashboard and its local HTML,
+A separate FastAPI service serves the dashboard and its local HTML,
 CSS, and JavaScript assets. The browser reads incidents through an authenticated
 backend and receives periodic status and event snapshots over WebSocket. No frontend
 build, CDN, external font, or model key is required. Token-only mode needs no
 database; optional administrator setup uses a private local SQLite database.
 
-This is the initial implementation of the
-[design baseline](../docs/wizard-dashboard-design.md). Final visual approval
-still requires the agreed diagrams. The wizard supports administrator creation
-dashboard capability permissions, encrypted local secret storage, and optional
-AI provider and Telegram steps with real connection tests. The service startup
-step orchestrates Docker Compose and streams live operational logs. Browser
-service-address configuration, emergency stop, and resume remain open.
+The [setup wizard](../docs/wizard-dashboard-design.md) supports administrator
+creation, permissions, encrypted local secret storage and optional provider
+and messaging configuration. Managed startup orchestrates Docker Compose
+and streams service logs. Controller stop and resume remain host operations.
 Audit log provides read-only access to the local controller event journal.
 The Incidents page includes recorded Copilot analysis and follow-up questions.
 Each incident dialog also offers a five-stage, read-only walkthrough: Live events,

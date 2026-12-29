@@ -196,31 +196,14 @@ with SessionLocal() as session:
     new_incidents = run_correlation(session)
 ```
 
-**Both real producers are wired up.** `range/api` and `attack-sim` each
-carry a `DetectionEngineHandler` logging handler (in their own
-`logging_config.py` — duplicated, not shared, same reasoning as
-attack-sim's existing standalone copy of the JSON formatter) that
-forwards every event to `POST /events` here. It's opt-in per producer:
-set `DETECTION_ENGINE_URL` and it activates; leave it unset and nothing
-changes. See [`range/.env.example`](../range/.env.example) and
-[`attack-sim/README.md`](../attack-sim/README.md#detection-engine-forwarding).
-
-Only **envelope-shaped** log records are forwarded — anything without an
-`event_id` (uvicorn's own startup lines, a scenario's
-`logger.warning()` on a cleanup failure) is silently skipped, never
-POSTed, matching `docs/event-schema.md`'s own distinction between a
-security-relevant event and "a routine operational log line."
-
-Forwarding is **synchronous and best-effort**: each `emit()` call blocks
-on the HTTP POST (short timeout, 2s) and swallows any failure, writing it
-to stderr instead of raising — logging must never crash or block the app
-it's instrumenting. Known limitation, not an oversight: a slow or
-unreachable detection-engine adds up to that 2s to every event-emitting
-call in the producer (a scenario's `run()`, an API request) rather than
-being decoupled via a background queue. Acceptable for v1 given
-forwarding is opt-in and detection-engine is expected to be running
-locally alongside its producers; revisit if this ever needs to tolerate
-a genuinely unreliable or remote detection-engine.
+**Producer delivery.** Range and the simulator use the shared
+[durable outbox](../docs/event-delivery.md). Configure `DETECTION_ENGINE_URL`,
+`EVENT_OUTBOX_PATH` and `EVENT_PRODUCER_TOKEN_FILE` together. Only envelope
+records with an event ID are eligible. Local queue admission is synchronous.
+A background worker handles HTTP delivery. Short-lived processes may leave
+pending records. Inspect queue status and verify the authenticated receipt
+before diagnosing a detection gap. The dashboard exercise worker publishes
+terminal observations through a separate outbox and sender.
 
 **Ingestion validates the envelope, not just its shape.** `EventIn`
 (`app/models.py`) rejects an empty `level`/`logger`/`source`/`event_type`/
@@ -231,8 +214,7 @@ same-source-burst incident. `level` accepts any of Python's actual
 logging levels (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`), not just
 the `INFO`/`WARNING`/`ERROR` examples in `docs/event-schema.md`.
 
-**A read-only incidents API exists, as the foundation for the planned
-dashboard.** `GET /incidents` lists incidents newest-first with optional
+**The dashboard reads the incidents API.** `GET /incidents` lists incidents newest-first with optional
 exact-match filters (`severity`, `pattern`), a `since` cutoff (ISO 8601;
 only incidents created at or after it), and pagination (`limit`,
 default 50, max 200; `offset`), returning `{total, limit, offset,
@@ -252,8 +234,7 @@ events in the order `correlate()` saw them (`timestamp`, then
 incidents automatically. It returns `details` **unfiltered**, including
 `tool_output_tail`, because an operator triaging an incident needs the
 real tool output. The AI provider's allowlist is applied in ai-copilot's
-converter, not here. This does make the "no authentication" limitation
-below more serious: anyone who can reach this port can now read stored
+converter. Engine read routes are unauthenticated. Anyone who can reach this port can read stored
 gitleaks output, which can contain a matched secret.
 
 `GET /incidents` breaks `created_at` ties by `incident_id`. Without
@@ -267,7 +248,10 @@ tiebreak. `limit` defaults to 500 and accepts 1–500. Occurrence time does not
 control arrival order, so late telemetry remains visible. Each item includes
 event ID, UTC occurrence and receipt times, normalized log level, logger, source,
 type, and selected scalar details (`scenario`, `status`, `mitre_technique`,
-`artifact`, `tool_returncode`, `registry`, `image`). Raw messages and tool output
+`artifact`, `tool_returncode`, `registry`, `image`, `run_id`, `step_id`,
+`attempt_id`, `engagement_id`, `target_id`, `execution_state`, `attacker_outcome`).
+Exercise observations retain receipts and are excluded from burst detection.
+Raw messages and tool output
 are omitted. This selection does not promise secret-free field contents.
 The route shares the existing localhost-only trust assumption and has no
 authentication. Browser access uses the dashboard's session boundary through
@@ -276,35 +260,26 @@ window, not a replay endpoint; `POST /events` remains idempotent and unchanged.
 
 ## Database
 
-No `docker-compose`/`.env` setup exists for this service yet (unlike
-`range/`), so `DATABASE_URL` defaults to a local SQLite file
-(`detection_engine.db`, gitignored) rather than failing loudly the way
-`range/api` does — this keeps the service runnable today without
-inventing that infrastructure just to start it. Set `DATABASE_URL`
-explicitly to point at a real Postgres instance instead:
-
-```bash
-export DATABASE_URL=postgresql://user:pass@host:5432/dbname
-```
+The standalone default is SQLite in the current directory. Use an explicit
+private `DATABASE_URL` for persistent operation. Review the [storage migration
+and retention guide](../docs/storage-lifecycle.md) before changing schema or
+archiving evidence. The managed stack uses the root Compose configuration.
 
 ## Running it
 
-```bash
-cd detection-engine
-pip install -r requirements.txt
-uvicorn app.main:app --reload                          # correlates every 10s
-CORRELATION_INTERVAL_SECONDS=0 uvicorn app.main:app    # ingestion and queries only
-curl http://localhost:8000/health
-```
-
-For the compose range to forward to it, it has to be reachable from a
-container: bind it to the Docker bridge address rather than `0.0.0.0` —
-there's no authentication yet — and set `DETECTION_ENGINE_URL` in
-`range/.env` (see `range/.env.example`):
+Follow the [standalone startup](../docs/workbench-operations.md#fresh-local-lab)
+to create a private producer registry and configure the database. With that
+environment, run one engine from the repository root:
 
 ```bash
-uvicorn app.main:app --host 172.17.0.1 --port 8000     # address from `ip -4 addr show docker0`
+"$P" -m uvicorn app.main:app --app-dir detection-engine --host 127.0.0.1 --port 8000 --workers 1
 ```
+
+Check `GET /health` for scheduler freshness and registry status. A healthy
+listener does not prove event acceptance. Verify `GET /events/{event_id}/receipt`
+against the expected producer. [Producer authentication](../docs/event-delivery.md)
+requires a private registry for normal ingestion. Range containers use their
+own producer identity and the private Compose service network.
 
 All times are UTC: timestamps sent with an offset are converted on the
 way in, `since` is compared as the instant it names, and every time in a
