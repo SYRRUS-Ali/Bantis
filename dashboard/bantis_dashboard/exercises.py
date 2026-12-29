@@ -160,6 +160,14 @@ class Runs:
                         record['transport']={'state':'unavailable'}
             return public[0] if identity else public[:50]
 
+    def same_destination(self, first, second):
+        """Compare launch-time pins without exposing private target URLs."""
+        with self.connection() as db:
+            rows = db.execute("SELECT payload FROM runs WHERE id IN (?, ?)", (first, second))
+            targets = [json.loads(row[0])["target"] for row in rows]
+        return len(targets) == 2 and targets[0]["url"] == targets[1]["url"] and (
+            set(targets[0]["addresses"]) == set(targets[1]["addresses"]))
+
     def cancel(self, identity):
         with self.connection() as db:
             row = db.execute('SELECT payload FROM runs WHERE id=?', (identity,)).fetchone()
