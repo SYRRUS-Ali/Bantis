@@ -8,7 +8,7 @@ import pytest
 
 from bantis_dashboard.admin import AdminError
 from bantis_dashboard.config import Settings
-from bantis_dashboard.orchestration import CommandRunner, LOG_LIMIT, LogRedactor, Orchestrator, SERVICES
+from bantis_dashboard.orchestration import CommandRunner, LOG_LIMIT, LogRedactor, Orchestrator
 from bantis_dashboard.permissions_setup import PermissionsSave, PermissionsSetup
 from bantis_dashboard.provider_setup import ProviderSave, ProviderSetup
 from bantis_dashboard.secret_store import SecretStore
