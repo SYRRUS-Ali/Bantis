@@ -97,3 +97,13 @@ def test_recent_query_does_not_change_ingestion_idempotency(client):
     assert client.post("/events", json=event).status_code == 201
     assert client.post("/events", json=event).status_code == 200
     assert client.get("/events").json()["total"] == 1
+
+def test_exercise_references_survive_feed_projection_without_raw_output(client):
+    references = {"run_id": "run_1", "step_id": "step_2", "attempt_id": "attempt_3",
+                  "engagement_id": "eng_4", "target_id": "tgt_5",
+                  "execution_state": "completed", "attacker_outcome": "not_applicable"}
+    seed("exercise", datetime.now(timezone.utc), details={
+        **references, "scope": {"owner": "private-owner"}, "tool_output": "private-output"})
+    response = client.get("/events")
+    assert response.json()["items"][0]["details"] == references
+    assert "private-" not in response.text

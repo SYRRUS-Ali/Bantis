@@ -95,6 +95,8 @@ class LiveEventOut(BaseModel):
     def select_details(cls, value: dict) -> dict:
         allowed = {
             "scenario",
+            "run_id", "step_id", "attempt_id", "engagement_id", "target_id",
+            "execution_state", "attacker_outcome",
             "status",
             "mitre_technique",
             "artifact",
