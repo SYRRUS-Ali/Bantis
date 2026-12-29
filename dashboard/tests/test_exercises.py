@@ -142,6 +142,10 @@ def test_http_launch_and_disposable_worker_process(setup):
         assert response.status_code==202
         result=response.json()
         assert 'scope' not in result
+        for invalid in ("", "eng_invalid"):
+            assert client.get("/api/exercises", params={"engagement_id": invalid}).status_code == 422
+        history = client.get("/api/exercises", params={"engagement_id": item["engagement_id"]})
+        assert [entry["run_id"] for entry in history.json()] == [result["run_id"]]
         env={'PATH':os.environ.get('PATH',''),'PYTHONPATH':str(root)+':'+str(root/'dashboard'),
              'DASHBOARD_STATE_DIR':str(runs.path.parent),'BANTIS_STATE_DIR':str(stop),
              'BANTIS_ENV':'range-local','DASHBOARD_EXERCISE_ENABLED':'true'}
@@ -160,6 +164,21 @@ def test_http_launch_and_disposable_worker_process(setup):
         assert client.post('/api/engagements/'+item['engagement_id']+'/runs',json=body.model_dump(),headers={'Origin':ORIGIN}).json()['run_id']==result['run_id']
         client.cookies.clear()
         assert client.get(url).status_code == 401
+
+
+def test_history_filters_before_limiting_recent_runs(setup):
+    runs, item, body, _ = setup
+    original = runs.launch(item["engagement_id"], body)
+    other = "eng_" + "0" * 32
+    with runs.connection() as db:
+        db.executemany(
+            "INSERT INTO runs(id, payload) VALUES (?, ?)",
+            ((str(i), json.dumps({**original, "run_id": str(i), "engagement_id": other, "state": "completed"}))
+             for i in range(51)),
+        )
+    assert runs.read(engagement_id="") == []
+    assert [r["run_id"] for r in runs.read(engagement_id=item["engagement_id"])] == [original["run_id"]]
+    assert [r["run_id"] for r in runs.read(engagement_id=other)] == [str(i) for i in range(50, 0, -1)]
 
 
 def test_other_catalog_adapters_are_recorded_blocked_never_executed(setup):

@@ -325,7 +325,7 @@ def create_app(
         return runs.public(runs.launch(engagement_id, body))
 
     @app.get('/api/exercises', dependencies=[Depends(authenticated), Depends(exercise_available)])
-    def list_exercises(engagement_id: str):
+    def list_exercises(engagement_id: str = Query(pattern=r"^eng_[0-9a-f]{32}$")):
         return runs.read(engagement_id=engagement_id)
 
     @app.get('/api/exercises/{run_id}', dependencies=[Depends(authenticated), Depends(exercise_available)])

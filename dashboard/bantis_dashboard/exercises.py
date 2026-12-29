@@ -144,17 +144,22 @@ class Runs:
 
     def read(self, identity=None, engagement_id=None):
         with self.connection() as db:
-            if identity:
+            if identity is not None:
                 row = db.execute('SELECT payload FROM runs WHERE id=?', (identity,)).fetchone()
                 if row is None:
                     raise AdminError(404, 'Exercise not found')
                 items = [json.loads(row[0])]
+                if engagement_id is not None and items[0]['engagement_id'] != engagement_id:
+                    raise AdminError(404, 'Exercise not found')
             else:
-                items = [json.loads(row[0]) for row in db.execute('SELECT payload FROM runs ORDER BY rowid DESC LIMIT 500')]
-            if engagement_id:
-                items = [r for r in items if r['engagement_id'] == engagement_id]
+                rows = db.execute(
+                    "SELECT payload FROM runs WHERE json_extract(payload, '$.engagement_id') = ? "
+                    "ORDER BY rowid DESC LIMIT 50",
+                    (engagement_id,),
+                )
+                items = [json.loads(row[0]) for row in rows]
             # Scope authorization material remains private; retain snapshot in storage.
-            public = [self.public(item) for item in items[:50]]
+            public = [self.public(item) for item in items]
             outbox = self.path.parent / 'exercise-outbox.sqlite3'
             for record, stored in zip(public, items):
                 record['target_name'] = stored['target']['name']
@@ -172,7 +177,7 @@ class Runs:
                                 record['transport']={'state':row[0],'attempts':row[1],'http_status':row[2]}
                     except (OSError,ValueError,sqlite3.Error):
                         record['transport']={'state':'unavailable'}
-            return public[0] if identity else public
+            return public[0] if identity is not None else public
 
     def same_destination(self, first, second):
         """Compare launch-time pins without exposing private target URLs."""
