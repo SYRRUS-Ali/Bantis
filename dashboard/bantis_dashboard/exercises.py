@@ -10,9 +10,14 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from . import recorder
 from .admin import AdminError
 from .scope import SCENARIOS, DestinationCheck, validate_destination
 from .secret_store import private_directory, private_read
+
+
+RUN_SCHEMA = 1
+ACTIVE_STATES = {"queued", "running", "cancellation_requested"}
 
 
 def now():
@@ -92,11 +97,16 @@ class Runs:
         db.execute('UPDATE runs SET payload=? WHERE id=?', (json.dumps(item), item['run_id']))
 
     @staticmethod
-    def observation(item, state, code):
+    def public(item):
+        return {key: value for key, value in item.items() if key not in ("scope", "target")}
+
+    @staticmethod
+    def observation(item, state, code, *, service="dashboard"):
         item['state'] = state
         item['updated_at'] = now()
         item['steps'].append({'step_id': 'step_'+uuid.uuid4().hex, 'at': item['updated_at'],
-                              'state': state, 'code': code, 'attempt_id': item['attempt_id']})
+                              'state': state, 'code': code, 'attempt_id': item['attempt_id'],
+                              'recorder': recorder(service)})
 
     def launch(self, engagement_id, body):
         fingerprint = hashlib.sha256(json.dumps({'engagement_id':engagement_id, **body.model_dump(exclude={'idempotency_key'})}, sort_keys=True).encode()).hexdigest()
@@ -118,10 +128,10 @@ class Runs:
             rows = db.execute('SELECT payload FROM runs').fetchall()
             if len(rows) >= 500:
                 raise AdminError(409, 'Exercise retention limit reached')
-            if any(json.loads(r[0])['state'] in ('queued', 'running', 'cancellation_requested') for r in rows):
+            if any(json.loads(r[0])['state'] in ACTIVE_STATES for r in rows):
                 raise AdminError(409, 'One exercise at a time is permitted')
             identity = 'run_'+uuid.uuid4().hex
-            item = {'version':1, 'run_id':identity, 'engagement_id':engagement_id, 'target_id':body.target_id,
+            item = {'version':RUN_SCHEMA, 'run_id':identity, 'engagement_id':engagement_id, 'target_id':body.target_id,
                     'scenario_id':body.scenario_id, 'scope':engagement, 'target':target,
                     'attempt_id':'attempt_'+uuid.uuid4().hex, 'created_at':now(), 'steps':[],
                     'outcome':None, 'cleanup':'not_started', 'delivery':'pending', 'event_id':'event_'+uuid.uuid4().hex}
@@ -144,7 +154,7 @@ class Runs:
             if engagement_id:
                 items = [r for r in items if r['engagement_id'] == engagement_id]
             # Scope authorization material remains private; retain snapshot in storage.
-            public = [{k:v for k,v in r.items() if k not in ('scope','target')} for r in items]
+            public = [self.public(item) for item in items[:50]]
             outbox = self.path.parent / 'exercise-outbox.sqlite3'
             for record, stored in zip(public, items):
                 record['target_name'] = stored['target']['name']
@@ -162,7 +172,7 @@ class Runs:
                                 record['transport']={'state':row[0],'attempts':row[1],'http_status':row[2]}
                     except (OSError,ValueError,sqlite3.Error):
                         record['transport']={'state':'unavailable'}
-            return public[0] if identity else public[:50]
+            return public[0] if identity else public
 
     def same_destination(self, first, second):
         """Compare launch-time pins without exposing private target URLs."""
@@ -205,7 +215,7 @@ class Runs:
                 for (payload,) in db.execute('SELECT payload FROM runs ORDER BY rowid'):
                     item = json.loads(payload)
                     if item['state'] in ('running','cancellation_requested'):
-                        self.observation(item,'unknown','worker_ownership_lost_no_retry')
+                        self.observation(item, 'unknown', 'worker_ownership_lost_no_retry', service='exercise-worker')
                         item['cleanup']='unknown'; self.save(db,item)
                     elif item['state']=='queued' and selected is None:
                         selected=item
@@ -221,8 +231,8 @@ class Runs:
                         raise AdminError(409,'changed')
                     validate_destination(current,item['target'],DestinationCheck(target_id=item['target_id'],scenario_id=item['scenario_id'],url=item['target']['url'],resolved_addresses=item['target']['addresses']))
                 except (AdminError,ValueError):
-                    self.observation(item,'blocked','scope_or_stop_revalidation_failed'); self.save(db,item); return True
-                self.observation(item,'running','dispatch_intent_committed'); self.save(db,item)
+                    self.observation(item, 'blocked', 'scope_or_stop_revalidation_failed', service='exercise-worker'); self.save(db,item); return True
+                self.observation(item, 'running', 'dispatch_intent_committed', service='exercise-worker'); self.save(db,item)
             cleanup = "not_required"
             # The only production adapter is bounded no-op, with no child process or target effect.
             try:
@@ -241,14 +251,14 @@ class Runs:
                 if latest['state']=='cancellation_requested' and state == 'completed':
                     state,code='cancelled','cancellation_confirmed_after_noop_return'
                 item=latest; item['outcome']=outcome; item['cleanup']=cleanup
-                self.observation(item,state,code); self.save(db,item)
+                self.observation(item, state, code, service='exercise-worker'); self.save(db,item)
             return True
 
     def publish(self, outbox):
         with self.connection() as db:
             for (payload,) in db.execute('SELECT payload FROM runs'):
                 item=json.loads(payload)
-                if item['state'] in ('queued','running','cancellation_requested') or item['delivery']=='queued':
+                if item['state'] in ACTIVE_STATES or item['delivery']=='queued':
                     continue
                 event={'event_id':item['event_id'], 'timestamp':item['updated_at'], 'level':'INFO',
                     'logger':'exercise-worker', 'source':'attack-sim', 'event_type':'exercise_observation',

@@ -26,7 +26,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .exercises import Runs, Launch
+from . import __version__, recorder
+from .exercises import RUN_SCHEMA, Runs, Launch
 from .findings import Candidate, Edit, Findings, Retest, Review
 from .engagements import EngagementStore
 from .scope import SCENARIOS, DestinationCheck, EngagementInput, EngagementUpdate, TargetUpdate, validate_destination
@@ -205,7 +206,7 @@ def create_app(
 
     app = FastAPI(
         title="Bantis Dashboard",
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -314,13 +315,14 @@ def create_app(
 
     @app.get('/api/exercises/capabilities', dependencies=[Depends(authenticated)])
     def exercise_capabilities():
-        return {'read': runs is not None, 'launch': runs is not None and settings.exercise_enabled, 'scenario_ids': ['noop'] if runs and settings.exercise_enabled else []}
+        launch = runs is not None and settings.exercise_enabled
+        return {'read': runs is not None, 'launch': launch, 'scenario_ids': ['noop'] if launch else [],
+                'recorder': recorder('dashboard'), 'run_schema': RUN_SCHEMA}
 
     @app.post('/api/engagements/{engagement_id}/runs', status_code=202,
               dependencies=[Depends(authenticated), Depends(exact_origin), Depends(exercise_launch)])
     def launch_exercise(engagement_id: str, body: Launch):
-        item = runs.launch(engagement_id, body)
-        return {key:value for key,value in item.items() if key not in ('scope','target')}
+        return runs.public(runs.launch(engagement_id, body))
 
     @app.get('/api/exercises', dependencies=[Depends(authenticated), Depends(exercise_available)])
     def list_exercises(engagement_id: str):

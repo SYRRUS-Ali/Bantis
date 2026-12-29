@@ -102,7 +102,10 @@ def test_api_permission_authentication_and_exact_origin(tmp_path):
         with TestClient(app) as client:
             assert client.get('/api/exercises/capabilities').status_code==401
             client.cookies.set(COOKIE,app.state.sessions.issue())
-            assert client.get('/api/exercises/capabilities').json()['launch']==enabled
+            capabilities = client.get('/api/exercises/capabilities').json()
+            assert capabilities['launch'] == enabled
+            assert capabilities['run_schema'] == 1
+            assert capabilities['recorder']['version'] == app.version
             assert client.post('/api/exercises/run_fixture/cancel').status_code==403
             if not enabled:
                 assert client.get('/api/exercises?engagement_id=eng_fixture').status_code==403
@@ -259,3 +262,23 @@ def test_full_queue_retries_only_publication(setup, monkeypatch):
     restarted.publish(Outbox(path, limit=2))
     assert box.status() == {"pending": 2}
     assert restarted.read(run["run_id"])["transport"]["state"] == "pending"
+
+def test_step_recorder_preserves_mixed_versions_and_legacy_steps(setup, monkeypatch):
+    runs, item, body, stop = setup
+    monkeypatch.setenv("BANTIS_BUILD_REVISION", "A" * 40)
+    first = runs.launch(item["engagement_id"], body)
+    monkeypatch.setenv("BANTIS_BUILD_REVISION", "b" * 64)
+    runs.work_once(lambda: "not_applicable")
+    steps = Runs(runs.path.parent, runs.engagements, stop).read(first["run_id"])["steps"]
+    assert [step["recorder"]["service"] for step in steps] == ["dashboard", "exercise-worker", "exercise-worker"]
+    assert [step["recorder"]["revision"] for step in steps] == ["a" * 40, "b" * 64, "b" * 64]
+    # A version-one run may have been queued before writer metadata was available.
+    prior = runs.launch(item["engagement_id"], body.model_copy(update={"idempotency_key": "legacy-request-key"}))
+    del prior["steps"][0]["recorder"]
+    with runs.connection() as db:
+        runs.save(db, prior)
+    monkeypatch.setenv("BANTIS_BUILD_REVISION", "invalid-private-value")
+    saved = runs.cancel(prior["run_id"])
+    assert "recorder" not in saved["steps"][0]
+    assert saved["steps"][1]["recorder"]["revision"] is None
+    assert "invalid-private-value" not in json.dumps(saved)
