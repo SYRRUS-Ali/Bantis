@@ -13,7 +13,7 @@ Inventory these assets before stopping writers. An omitted file is not backed up
 |---|---|---|
 | Detection `events.db` | `sqlite` | SQLite quick check, tables, schema/component versions; original IDs and times retained |
 | Controller `reviews.sqlite3` | `controller-db` | Proposals, approvals, attempts, rollback snapshots and hash-chain events copied together |
-| Copilot decision database, rule review database, dashboard `engagements.sqlite3`, durable producer outboxes | `sqlite` | Database consistency; component readers must also verify their own chains/contracts |
+| Copilot decision database, rule review database, dashboard `engagements.sqlite3` (including findings), `exercises.sqlite3`, `exercise-outbox.sqlite3` and other durable producer outboxes | `sqlite` | Database consistency; component readers must also verify their own chains/contracts |
 | Reviewed rule registry | `file` | Exact bytes and SHA-256; review queue and registry must come from the same stopped boundary |
 | Retention JSONL files and evidence manifests | `file` | SHA-256; every `archived_events` reference must resolve to an inventoried filename, offset, record hash and event ID |
 | Dashboard encrypted configuration documents | `encrypted-config` | Version 2 envelope; original separately escrowed Fernet key and matching purpose |
@@ -49,7 +49,7 @@ python3 -m venv /tmp/bantis-recovery-venv
 ```
 
 Before a deployment snapshot, engage `emergency-stop`, stop controller/sync
-processes, all producers, the Copilot worker, dashboard configuration writers,
+processes, all producers, the exercise and delivery workers, the Copilot worker, dashboard configuration writers,
 Detection Engine and retention/review jobs. Use the deployment's actual service
 manager. In managed dashboard mode use **Services → Stop** before closing the
 dashboard. Check that no process still writes any inventoried file. `--quiesced`
