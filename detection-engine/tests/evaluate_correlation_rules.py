@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from time import perf_counter_ns
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -151,8 +152,10 @@ def _run(cases: list[Case]) -> list[tuple[Case, bool, list[str]]]:
 
 
 def main() -> int:
+    start = perf_counter_ns()
     tp_results = _run(TRUE_POSITIVES)
     tn_results = _run(TRUE_NEGATIVES)
+    elapsed_ns = perf_counter_ns() - start
 
     print("True Positives (should form the named incident(s)):")
     tp_hits = 0
@@ -172,6 +175,7 @@ def main() -> int:
     false_positive_rate = (len(tn_results) - tn_correct) / len(tn_results) * 100
 
     print("\n" + "=" * 72)
+    print(f"Batch correlation and matching: {elapsed_ns / 1_000_000:.3f} ms")
     print(f"Detection rate:      {tp_hits}/{len(tp_results)} = {detection_rate:.1f}%")
     print(f"False positive rate: {len(tn_results) - tn_correct}/{len(tn_results)} = {false_positive_rate:.1f}%")
 
