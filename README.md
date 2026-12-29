@@ -1,10 +1,23 @@
 # Bantis
 
-**Version 1.0.0**
+**Local workbench** · [Operator guide](docs/workbench-operations.md) · [Validation record](docs/workbench-validation.md)
 
 Bantis is a self-hosted supply-chain security lab. It runs an instrumented CI/CD range, replays controlled attack scenarios, correlates events into incidents, and presents evidence in a local dashboard. An optional AI Copilot can analyze incidents and suggest next steps. A separate Response Controller applies its own deterministic policy and approval rules.
 
 Bantis is designed for one trusted operator and one local environment. It is not a general-purpose network intrusion detection system or a multi-tenant service.
+
+## Operator workflow
+
+Use [the standalone setup](docs/workbench-operations.md#fresh-local-lab) for a
+local lab without Docker or external services. The managed Compose instructions
+below cover a separate deployment option.
+
+| View | Operator action |
+| --- | --- |
+| [Engagements and Targets](docs/engagements.md) | Record authorization, window and permitted scenarios. Inspect the exact target and loopback pins. |
+| [Exercises and Attack Path](docs/exercises.md) | Explicitly queue a no-op, cancel or replay observed steps. The worker runs separately. |
+| [Findings and Retests](docs/findings.md) | Review evidence, justify severity, record remediation and attach a later run. No-op retests are inconclusive. |
+| [Evidence](docs/workspace-interface.md) | Browse unassigned historical incidents and retained events. Existing incident membership is preserved. |
 
 ## What is included
 
@@ -47,9 +60,7 @@ producer evidence before shutting down its temporary Detection Engine.
 The [complete architecture and operator workflow](docs/purple-team-loop.md)
 explains data flow, timing, storage, APIs, failure behavior and ownership.
 The [M7 closure](docs/m7-closure.md) records delivered scope and local
-verification, with **`v1.1.0-purple-team-loop`** proposed as the next release
-tag after review. The existing version above remains the last released version.
-The tag is not created by this documentation update.
+verification for the `v1.1.0-purple-team-loop` baseline.
 
 Configured coverage is not a measured detection success rate. Proposals remain
 inactive until explicit review, and telemetry loss requires pipeline repair.
@@ -57,21 +68,18 @@ Operational weekly review and deployed-range validation remain outside the
 available evidence; see the [rule assessments](docs/rule-quality-review.md)
 and [verified integration finding](docs/integration-findings.md).
 
-## Maintenance mode
+## Maintenance
 
-The main workstream now moves to diploma preparation. Bantis stays in
-[maintenance mode](docs/maintenance-mode.md), with a minimum of two substantive,
-reviewable commits per day planned within short maintenance sessions. Keep
-changes useful and verification honest; commit volume does not measure security
-or academic progress. Commits remain manual.
+Check [runtime diagnostics](docs/local-runtime.md), review the
+[stopped-state recovery inventory](docs/recovery-runbook.md) and run the
+[disposable verification workflow](docs/workbench-validation.md) after
+changes to service boundaries or evidence storage.
 
 ## M8: Basic NIST CSF mapping and evidence
 
-M8's **local delivery package is complete**, with operator acceptance and release
-tagging left to the manual handoff. The [scope](docs/m8-scope.md) and
-[closure summary](docs/m8-closure.md) describe the implementation, documents,
-evidence limits and proposed `v1.2.0-compliance-mapping` tag. The following
-mapping and presentation capabilities are implemented:
+The [scope](docs/m8-scope.md) and [closure summary](docs/m8-closure.md)
+describe the `v1.2.0-compliance-mapping` baseline and its evidence limits.
+The following mapping and presentation capabilities are implemented:
 
 | Capability | Current behavior | Reference |
 | --- | --- | --- |
@@ -102,15 +110,14 @@ report; regenerate it to reflect newer exercise results and inspect its
 
 The [Current/Target Profile](docs/nist-csf-profile.md) covers eight selected
 outcomes across the six functions and records three prioritized follow-up
-actions. The [diploma summary](docs/m8-diploma-summary.md) explains the contribution
-and a preserved loop example. Several outcomes remain unevidenced, particularly
+actions. The [mapping summary](docs/m8-diploma-summary.md) includes a preserved loop example. Several outcomes remain unevidenced, particularly
 independent-source correlation and full-lab recovery; document delivery is not
-proof of compliance. No release or tag is created by this update.
+proof of compliance.
 
 The [M8 validation record](docs/m8-validation.md) contains the completed local
 checks, reproduced fixes and evidence limits for the implemented features.
 
-## M9: Five-stage walkthrough design
+## M9: Five-stage incident walkthrough
 
 The [complete M9 guide](docs/interactive-timeline.md) covers the interactive
 timeline, architecture, APIs, source/M8 layers, local setup and validation limits.
@@ -139,7 +146,7 @@ and review controls remain below.
 - A private host state directory outside the repository.
 - Range credentials in `range/.env` if you plan to start the Range services. You can omit Range by setting `DASHBOARD_ORCHESTRATION_RANGE=false`.
 
-The managed stack binds published service ports to loopback. Do not expose the Detection Engine directly to an untrusted network: event ingestion is not authenticated.
+Keep published ports on loopback. Event ingestion requires scoped producer credentials. Engine reads are accessible to anyone who can reach the service.
 
 ### Prepare Range configuration
 
@@ -160,10 +167,13 @@ From the repository root:
 python3 -m venv dashboard/.venv
 dashboard/.venv/bin/python -m pip install -r dashboard/requirements.txt
 
-export DASHBOARD_STATE_DIR="$HOME/.local/state/bantis-dashboard"
+export DASHBOARD_STATE_DIR="${DASHBOARD_STATE_DIR:-$HOME/.local/state/bantis-dashboard}"
 export DASHBOARD_ORIGIN=http://127.0.0.1:8200
 export DASHBOARD_ORCHESTRATION_ENABLED=true
-export DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+if [ -z "${DASHBOARD_TOKEN:-}" ]; then
+  export DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  printf 'First setup only, bootstrap token %s\n' "$DASHBOARD_TOKEN"
+fi
 
 cd dashboard
 .venv/bin/python -m uvicorn bantis_dashboard.main:create_app --factory --host 127.0.0.1 --port 8200 --workers 1
@@ -184,23 +194,18 @@ The Dashboard opens at **http://127.0.0.1:8200/**. Use the navigation for **Over
 
 When **Allow Telegram messages** is enabled and tested Telegram credentials are saved, the Detection Engine sends alerts for incidents whose severity is `critical`. Current high-severity incidents remain visible in the Dashboard without Telegram messages. Failed or uncertain deliveries remain in a persistent outbox for retry. The feature is optional; Telegram credentials are stored encrypted locally and read-only by the managed Detection Engine.
 
-## Run an attack scenario
+## Exercise boundaries
 
-Attack simulations change files and may invoke local tools such as Git or `pip`. Use a disposable local lab and review the scenario cleanup instructions first. The explicit safety setting is required before a scenario can run:
-
-```bash
-cd attack-sim
-export BANTIS_ENV=range-local
-python cli.py list
-python cli.py run malicious-dependency
-```
-
-See [Attack Simulator usage and safety notes](attack-sim/README.md#safety-barrier-bantis_env) for the other scenarios, forwarding events, and recovery commands. Starting services does not run attack simulations.
+The workbench supports the registered no-op only. Use the
+[operator checks](docs/workbench-operations.md#operator-checks) to verify
+launch, playback and delivery. The [standalone catalog](attack-sim/README.md)
+has separate safety requirements and does not enforce dashboard scope.
+Never use the application checkout as a disposable exercise target.
 
 ## Security boundaries and limitations
 
 - **Single trusted operator.** Keep the Dashboard on loopback or behind authenticated TLS. The setup administrator is not the Response Controller approval credential.
-- **Unauthenticated event ingestion.** The Detection Engine assumes a local trusted environment. Forged events can create misleading incidents; do not publish its API to an untrusted network.
+- **Producer trust.** A producer credential authorizes specific sources. Its events still require review. Engine read routes require a trusted network boundary.
 - **Supply-chain scope.** Detection depends on instrumented services emitting events. Bantis does not detect activity that produces no supported event and is not a network IDS. See the [threat model](docs/threat-model.md).
 - **Optional external providers.** Selecting Claude sends the Copilot's allowlisted incident evidence to Anthropic and may incur charges. No AI is a supported configuration. Telegram alerts contact Telegram only when configured and permitted.
 - **Recommendations do not execute.** Copilot output is untrusted review context. The controller derives proposals from incident facts and uses separate policy, approvals, and host credentials. Automatic promotion holds are a narrow, separately configured controller option; the setup wizard does not enable them. See [controller security guarantees](docs/response-controller-security.md).
