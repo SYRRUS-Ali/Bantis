@@ -112,6 +112,8 @@ def test_api_permission_authentication_and_exact_origin(tmp_path):
 
 
 def test_actual_registered_noop_and_environment_guard(setup, monkeypatch):
+    import sys
+    original_path = sys.path.copy()
     from bantis_dashboard.exercise_worker import noop
     runs,item,body,_=setup
     run=runs.launch(item['engagement_id'],body)
@@ -121,6 +123,7 @@ def test_actual_registered_noop_and_environment_guard(setup, monkeypatch):
     from scenarios.base import ScenarioEnvironmentError
     with pytest.raises(ScenarioEnvironmentError):
         noop()
+    assert sys.path == original_path
 
 
 def test_http_launch_and_disposable_worker_process(setup):

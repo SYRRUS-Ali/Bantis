@@ -10,8 +10,12 @@ from .exercises import CleanupFailed, Runs
 
 
 def noop():
-    sys.path.insert(0,str(Path(__file__).resolve().parents[2] / 'attack-sim'))
-    from scenarios.noop import NoopScenario
+    scenario_dir = str(Path(__file__).resolve().parents[2] / 'attack-sim')
+    sys.path.insert(0, scenario_dir)
+    try:
+        from scenarios.noop import NoopScenario
+    finally:
+        sys.path.remove(scenario_dir)
     scenario=NoopScenario()
     try:
         result=scenario.run()
