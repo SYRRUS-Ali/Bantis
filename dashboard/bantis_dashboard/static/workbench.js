@@ -1,5 +1,19 @@
 "use strict";
 
+function activeExercise(run) {
+  return ["queued", "running", "cancellation_requested"].includes(run.state);
+}
+
+async function exerciseHistory(engagementId) {
+  const runs = await api("/api/exercises?engagement_id=" + encodeURIComponent(engagementId));
+  const requested = new URLSearchParams(location.hash.slice(1)).get("run");
+  if (!requested || runs.some(run => run.run_id === requested)) return runs;
+  if (!/^run_[a-f0-9]{32}$/.test(requested)) throw new Error("Invalid run reference.");
+  const archived = await api("/api/exercises/" + requested);
+  if (archived.engagement_id !== engagementId) throw new Error("Run outside selected engagement.");
+  return [...runs, archived];
+}
+
 const Workbench = (() => {
   const get = (id) => document.getElementById(id);
   let closePath;
@@ -76,16 +90,8 @@ const Workbench = (() => {
         } catch (error) { if (request === generation && state.active) { notice.textContent = error.message; launch.disabled = false; } }
       });
       if (capability.launch) panel.append(targets, launch, notice, node("p", "Active runs refresh automatically. Refresh context for transport updates. Closing this page never restarts a run."));
-      const runs = await api(`/api/exercises?engagement_id=${item.engagement_id}`);
+      const runs = await exerciseHistory(item.engagement_id);
       if (request !== generation || !state.active) return;
-      const requested = new URLSearchParams(location.hash.slice(1)).get("run");
-      if (requested && !/^run_[a-f0-9]{32}$/.test(requested)) throw new Error("Invalid run reference.");
-      if (requested && !runs.some(run => run.run_id === requested)) {
-        const archived = await api("/api/exercises/" + encodeURIComponent(requested));
-        if (request !== generation || !state.active) return;
-        if (archived.engagement_id !== item.engagement_id) throw new Error("Run outside selected engagement.");
-        runs.push(archived);
-      }
       if (!runs.length) panel.append(node("p", "No recorded exercises."));
       closePath = attackPath(panel, runs, capability.launch ? async (run, cancel) => {
         cancel.disabled = true;

@@ -2,7 +2,6 @@
 
 // The cursor moves over observations. Only a complete server snapshot can extend the path.
 function attackPath(panel, runs, onCancel) {
-  const active = (run) => ["queued", "running", "cancellation_requested"].includes(run.state);
   const names = {
     queued: "Launch accepted", running: "Dispatch intent", cancellation_requested: "Cancellation requested",
     cancelled: "Cancellation confirmed", unknown: "Outcome uncertain", blocked: "Dispatch blocked",
@@ -31,7 +30,7 @@ function attackPath(panel, runs, onCancel) {
     let index = run.steps.length - 1;
     const requested = run.run_id === params.get("run") ? run.steps.findIndex(step => step.step_id === params.get("step")) : -1;
     if (requested >= 0) index = requested;
-    let following = active(run) && requested < 0;
+    let following = activeExercise(run) && requested < 0;
     let timer, poll, stopped = false, stale = false;
     const controller = new AbortController();
     dispose = () => {
@@ -98,8 +97,8 @@ function attackPath(panel, runs, onCancel) {
       if (status.textContent !== label) status.textContent = label;
       status.classList.toggle("path-warning", stale);
       summary.textContent = `Latest record: ${run.state} · Outcome: ${run.outcome || "not observed"} · Cleanup: ${run.cleanup} · Evidence: ${run.delivery} / ${run.transport.state}`;
-      cancel.hidden = !active(run);
-      latest.hidden = !active(run);
+      cancel.hidden = !activeExercise(run);
+      latest.hidden = !activeExercise(run);
       previous.disabled = index === 0;
       next.disabled = index === run.steps.length - 1;
       play.disabled = run.steps.length < 2;
@@ -125,8 +124,12 @@ function attackPath(panel, runs, onCancel) {
         node("p", `${step.state} · ${step.code.replaceAll("_", " ")} · ${timelineTime(step.at)}`),
         node("p", `Run: ${run.run_id}`), node("p", `Attempt: ${step.attempt_id}`),
         node("p", `Observation: ${step.step_id}`));
+      if (step.recorder) {
+        const {service, version, revision} = step.recorder;
+        evidence.append(node("p", `Recorded by ${service} ${version} · Revision ${revision || "unreported"}`));
+      }
       evidence.classList.toggle("path-warning", ["blocked", "failed", "unknown"].includes(step.state));
-      if (!active(run) && index === run.steps.length - 1) {
+      if (!activeExercise(run) && index === run.steps.length - 1) {
         evidence.append(node("p", `Terminal event ID: ${run.event_id} · Outcome: ${run.outcome || "not observed"}`));
       }
       const context = {
@@ -138,7 +141,7 @@ function attackPath(panel, runs, onCancel) {
       }[step.state];
       if (context) evidence.append(node("p", context));
       if (preview) return;
-      if (!active(run)) {
+      if (!activeExercise(run)) {
         const finding = node("a", "Review in Findings", "workbench-link");
         finding.href = `/findings#run=${run.run_id}&step=${step.step_id}`;
         evidence.append(finding);
@@ -166,7 +169,7 @@ function attackPath(panel, runs, onCancel) {
         run = snapshot;
         runs[runs.findIndex(item => item.run_id === run.run_id)] = run;
         if (following) index = run.steps.length - 1;
-        if (!active(run)) following = false;
+        if (!activeExercise(run)) following = false;
         if (grew) draw();
         else describe();
       } catch {
@@ -174,14 +177,14 @@ function attackPath(panel, runs, onCancel) {
         stale = true;
         describe();
       }
-      if (active(run)) poll = setTimeout(sync, 2000);
+      if (activeExercise(run)) poll = setTimeout(sync, 2000);
     }
     if (!consistent(run, run)) {
       path.replaceChildren(node("p", "Incomplete history. Refresh context to resynchronize."));
       return;
     }
     draw();
-    if (active(run)) poll = setTimeout(sync, 2000);
+    if (activeExercise(run)) poll = setTimeout(sync, 2000);
   }
 
   function consistent(before, after) {

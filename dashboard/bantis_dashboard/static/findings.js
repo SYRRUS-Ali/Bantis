@@ -169,14 +169,9 @@ async function findingsWorkspace(content, engagement) {
     }
     const capability = await api("/api/exercises/capabilities");
     if (capability.read) {
-      const history = await api("/api/exercises?engagement_id=" + engagement.engagement_id);
-      const requested = params.get("run");
-      if (requested && /^run_[a-f0-9]{32}$/.test(requested) && !history.some(run => run.run_id === requested)) {
-        const archived = await api("/api/exercises/" + requested);
-        if (archived.engagement_id !== engagement.engagement_id) throw new Error("Run outside selected engagement.");
-        history.push(archived);
-      }
-      runs = history.filter(run => !["queued", "running", "cancellation_requested"].includes(run.state));
+      const history = await exerciseHistory(engagement.engagement_id);
+      if (!root.isConnected) return;
+      runs = history.filter(run => !activeExercise(run));
     }
     if (!runs.length) notice.textContent = "No terminal runs available. Record an exercise before creating a candidate.";
     else {

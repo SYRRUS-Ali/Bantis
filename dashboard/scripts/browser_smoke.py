@@ -1395,6 +1395,7 @@ def check_attack_path(page, origin, screenshots, worker):
     assert not snapshots
     expect(path.locator('.path-steps li')).to_have_count(3)
     evidence = path.locator('.path-evidence')
+    expect(evidence).to_contain_text('Recorded by exercise-worker')
     expected = evidence.inner_text()
     assert saved['event_id'] in expected and saved['attempt_id'] in expected
     for rate in ('2', '4'):
