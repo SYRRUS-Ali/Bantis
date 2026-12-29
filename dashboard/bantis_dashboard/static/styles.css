@@ -869,3 +869,12 @@ textarea:focus-visible { outline:3px solid #913343; outline-offset:3px; }
   .path-controls > * { flex:1 1 8rem; }
   #workbench-content { padding:1rem; }
 }
+.findings { margin-block:1.5rem; }
+.finding-list { display:grid; gap:.5rem; margin-block:1rem; max-height:20rem; overflow:auto; }
+.finding-list button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.findings form { display:grid; gap:1rem; max-width:52rem; margin-block:1rem; }
+.findings :is(select, input, textarea, button, label) { min-width:0; max-width:100%; }
+.findings label > * { display:block; width:100%; margin-top:.4rem; font:inherit; font-weight:400; font-size:1rem; }
+.findings textarea { padding:.75rem; min-height:5rem; resize:vertical; border:1px solid var(--muted); border-radius:6px; }
+.findings textarea:focus-visible { outline:3px solid #2f7c91; outline-offset:3px; }
+.finding-detail p { white-space:pre-wrap; margin:.35rem 0 1rem; }

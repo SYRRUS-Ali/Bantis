@@ -7,6 +7,11 @@ const Workbench = (() => {
   let selected = "";
   let launchKey = null;
   try { selected = sessionStorage.getItem("bantis-engagement") || ""; } catch {}
+  function clearObservation() {
+    if (["/exercises", "/findings"].includes(location.pathname) && location.hash) {
+      history.replaceState(null, "", location.pathname);
+    }
+  }
   function reset() {
     closePath?.();
     generation++; launchKey = null;
@@ -41,7 +46,7 @@ const Workbench = (() => {
       content.append(node("h2", "Controlled exercises"), node("p", "Only the registered no-op adapter is supported. Other catalog scenarios cannot be launched here."));
       loadRuns(item, generation);
     } else if (page === "findings") {
-      content.append(node("h2", "Findings and retests unavailable"), node("p", "There is no findings or retest source connected. Detection incidents are not automatically classified as confirmed findings."));
+      findingsWorkspace(content, item);
     } else if (page === "evidence") {
       content.append(node("h2", "Unassigned historical evidence"), node("p", "Existing incident and archive records have no engagement assignment. The links below browse environment-wide evidence."), link("Detection incidents", "/incidents"), link("Retained event archive", "/live-feed#archive-title"));
     }
@@ -66,12 +71,21 @@ const Workbench = (() => {
         try {
           await api(`/api/engagements/${item.engagement_id}/runs`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({target_id:targets.value, scenario_id:"noop", revision:item.revision, idempotency_key:launchKey})});
           if (request !== generation || !state.active) return;
+          clearObservation();
           launchKey = null; open();
         } catch (error) { if (request === generation && state.active) { notice.textContent = error.message; launch.disabled = false; } }
       });
       if (capability.launch) panel.append(targets, launch, notice, node("p", "Active runs refresh automatically. Refresh context for transport updates. Closing this page never restarts a run."));
       const runs = await api(`/api/exercises?engagement_id=${item.engagement_id}`);
       if (request !== generation || !state.active) return;
+      const requested = new URLSearchParams(location.hash.slice(1)).get("run");
+      if (requested && !/^run_[a-f0-9]{32}$/.test(requested)) throw new Error("Invalid run reference.");
+      if (requested && !runs.some(run => run.run_id === requested)) {
+        const archived = await api("/api/exercises/" + encodeURIComponent(requested));
+        if (request !== generation || !state.active) return;
+        if (archived.engagement_id !== item.engagement_id) throw new Error("Run outside selected engagement.");
+        runs.push(archived);
+      }
       if (!runs.length) panel.append(node("p", "No recorded exercises."));
       closePath = attackPath(panel, runs, capability.launch ? async (run, cancel) => {
         cancel.disabled = true;
@@ -121,6 +135,7 @@ const Workbench = (() => {
     } finally { if (request === generation && state.active) get("workspace-context-refresh").disabled = false; }
   }
   get("workspace-engagement").addEventListener("change", () => { selected = get("workspace-engagement").value;
+    clearObservation();
     if (location.pathname.startsWith("/engagements/")) location.assign(selected ? `/engagements/${selected}` : "/engagements");
     else open(); });
   get("workspace-context-refresh").addEventListener("click", open);
