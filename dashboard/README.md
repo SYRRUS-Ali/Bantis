@@ -912,3 +912,4 @@ visual conventions, unsupported execution states and browser checks.
 [Controlled no-op exercises](../docs/exercises.md) documents the opt-in launch
 capability, separate worker, durable attempts, stop guards and evidence producer.
 Other catalog execution adapters remain blocked in this dispatcher.
+[Findings and retests](../docs/findings.md) covers operator review, evidence links, revision conflicts and redacted JSON downloads.
