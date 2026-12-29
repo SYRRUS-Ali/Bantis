@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .exercises import Runs, Launch
+from .findings import Candidate, Edit, Findings, Retest, Review
 from .engagements import EngagementStore
 from .scope import SCENARIOS, DestinationCheck, EngagementInput, EngagementUpdate, TargetUpdate, validate_destination
 from .audit import AuditPage, AuditReader
@@ -126,6 +128,7 @@ def create_app(
     admin = AdminStore(settings.state_dir) if settings.state_dir else None
     engagement_store = EngagementStore(settings.state_dir) if admin else None
     runs = Runs(settings.state_dir, engagement_store, settings.exercise_stop_dir) if engagement_store and (settings.exercise_enabled or (settings.state_dir / "exercises.sqlite3").exists()) else None
+    findings = Findings(engagement_store, runs, settings.findings_enabled) if engagement_store else None
     auth_limiter = AuthLimiter()
     secret_store = SecretStore(settings.state_dir, settings.secrets_key_file) if admin else None
     permissions = PermissionsSetup(secret_store, response_enabled=settings.response_enabled) if admin else None
@@ -339,6 +342,45 @@ def create_app(
               dependencies=[Depends(authenticated), Depends(exact_origin), Depends(exercise_launch)])
     def cancel_exercise(run_id: str):
         return runs.cancel(run_id)
+
+    def findings_edit():
+        if not settings.findings_enabled:
+            raise AdminError(403, "Finding changes disabled by the host operator")
+
+    finding_path = "/api/engagements/{engagement_id}/findings"
+    read_findings = [Depends(authenticated), Depends(engagements_configured)]
+    write_findings = [*read_findings, Depends(exact_origin), Depends(findings_edit)]
+
+    @app.get(finding_path, dependencies=read_findings)
+    def list_findings(engagement_id: str):
+        return {"edit": settings.findings_enabled, "items": findings.list(engagement_id)}
+
+    @app.post(finding_path, status_code=201, dependencies=write_findings)
+    def create_finding(engagement_id: str, body: Candidate):
+        return findings.save(engagement_id, body)
+
+    @app.get(finding_path + "/{identity}", dependencies=read_findings)
+    def get_finding(engagement_id: str, identity: str):
+        return findings.detail(engagement_id, identity)
+
+    @app.put(finding_path + "/{identity}", dependencies=write_findings)
+    def edit_finding(engagement_id: str, identity: str, body: Edit):
+        return findings.save(engagement_id, body, identity)
+
+    @app.post(finding_path + "/{identity}/review", dependencies=write_findings)
+    def review_finding(engagement_id: str, identity: str, body: Review):
+        return findings.save(engagement_id, body, identity)
+
+    @app.post(finding_path + "/{identity}/retest", dependencies=write_findings)
+    def retest_finding(engagement_id: str, identity: str, body: Retest):
+        return findings.save(engagement_id, body, identity)
+
+    @app.get(finding_path + "/{identity}/export", dependencies=read_findings)
+    def export_finding(engagement_id: str, identity: str):
+        report = findings.detail(engagement_id, identity)
+        report["scope"] = "Operator observation only. Event IDs do not prove delivery or verified impact."
+        return Response(json.dumps(report, indent=2, sort_keys=True) + "\n", media_type="application/json",
+                        headers={"Content-Disposition": 'attachment; filename="finding.json"'})
 
     @app.get('/api/engagements/capabilities', dependencies=[Depends(authenticated)])
     def engagement_capabilities():
