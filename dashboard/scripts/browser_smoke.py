@@ -1594,7 +1594,12 @@ def main():
                         default=ROOT / "ai-copilot/eval/sprint3_incidents.json",
                         help="Read-only retained incident/evidence JSON export for timeline checks")
     parser.add_argument("--exercises", action="store_true", help="Check explicit no-op queue/cancel controls in administrator mode")
+    parser.add_argument("--readiness", action="store_true", help="Verify exercise delivery against a disposable Detection Engine")
     args = parser.parse_args()
+    if args.readiness:
+        if not args.exercises or not args.screenshots:
+            parser.error("--readiness requires --exercises and a new --screenshots directory")
+        args.screenshots.mkdir(mode=0o700, parents=True, exist_ok=False)
     if args.exercises and not args.admin_setup:
         parser.error("--exercises requires --admin-setup")
     with (
@@ -1863,6 +1868,9 @@ def create_app():
                     expect(page.locator("#admin-password")).to_have_value("")
                     expect(page.locator("#setup-screen")).to_be_hidden()
                 assert not errors, errors
+                if args.readiness:
+                    from readiness import measure
+                    measure(args, Path(admin_dir), browser.version)
                 browser.close()
                 print(
                     f"PASS: {'administrator wizard, permissions, encrypted storage, AI provider, optional Telegram, orchestration, live service logs, and sign-in, ' if args.admin_setup else ''}engagement scope, dashboard, five-stage walkthrough, Response review (Approve/Modify/Dismiss), Audit log, Incidents analysis and follow-ups, and Live feed, arrivals, filters, pause/resume, clear, bounded history, gaps, stale data, reconnect, desktop/mobile, text rendering, and logout"
