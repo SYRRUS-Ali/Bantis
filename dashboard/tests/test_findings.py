@@ -44,6 +44,8 @@ def test_review_retest_and_restart(workspace, setup):
     first = client.post(path, json=data).json()
     url = path + "/" + first["finding_id"]
     assert first["state"] == "candidate"
+    assert first["schema_version"] == 1 and first["recorder"]["service"] == "dashboard"
+    assert first["evidence"]["step"]["recorder"]["service"] == "exercise-worker"
     assert client.get(path).json()["items"][0]["target_id"] == body.target_id
     review = {"revision": 1, "decision": "confirmed", "reason": "Observed locally"}
     assert client.post(url + "/review", json=review).json()["state"] == "confirmed"

@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from . import recorder
 from .admin import AdminError
 from .exercises import now
 
@@ -76,6 +77,8 @@ def evidence(runs, engagement, identity, step_id=None):
     fields = ("run_id", "target_id", "attempt_id", "scenario_id", "scope_revision",
               "created_at", "state", "outcome", "event_id")
     observation = {key: step[key] for key in ("sequence", "step_id", "attempt_id", "code", "state", "at")}
+    if "recorder" in step:
+        observation["recorder"] = step["recorder"]
     return {**{key: run[key] for key in fields}, "step": observation,
             "terminal_step_id": terminal["step_id"], "terminal_at": terminal["at"]}
 
@@ -173,7 +176,7 @@ class Findings:
                     if evidence(self.runs, engagement, source["run_id"], source["step"]["step_id"]) != source:
                         raise AdminError(409, "Original evidence changed")
                     item.update(state=disposition(source, later), operation="retested", reason=body.reason, retest=later)
-            item.update(at=now(), actor="administrator")
+            item.update(at=now(), actor="administrator", schema_version=1, recorder=recorder("dashboard"))
             if item["revision"] > 100 or db.execute("SELECT COUNT(*) FROM finding_versions").fetchone()[0] >= 2000:
                 raise AdminError(409, "Finding history limit reached")
             db.execute("INSERT INTO finding_versions VALUES (?,?,?,?)",
