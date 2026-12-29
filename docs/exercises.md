@@ -42,7 +42,9 @@ Queued cancellation becomes confirmed `cancelled` before dispatch. Cancellation
 of running work records `cancellation_requested`; only worker return confirms it.
 A lost worker leaves uncertainty. No-op has no child process to kill and cleanup
 is `not_required`. Adapter exceptions produce `execution_error`; success of a
-no-op is separate from an attack or a defensive outcome. No irreversible marker
+no-op is separate from an attack or a defensive outcome. A cleanup hook
+exception records failed cleanup and failed execution even if a cancellation
+was already requested. No irreversible marker
 is cleared and browser disconnects never launch/restart work.
 
 Only terminal observations enter a durable producer outbox with explicit
@@ -129,8 +131,9 @@ Fixtures exercise duplicate admission, crash reconciliation, scope/stop checks,
 cancellation races, failed evidence enqueue, authorization and the real registered
 no-op/environment guard. They do not validate package tools, child process cleanup,
 network timeout handling or Git-mutating attacks. Those execution adapters and
-a combined browser-to-worker-to-Detection Engine receipt drill remain additional
-operator checks.
+real target effects remain additional operator checks. The optional
+[workbench validation](workbench-validation.md) checks the browser worker's
+actual outgoing events against a temporary authenticated Detection Engine.
 
 ## Attack Path
 
