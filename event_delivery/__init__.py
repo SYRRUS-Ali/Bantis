@@ -123,8 +123,6 @@ class DeliveryHandlerMixin:
         token_file = os.environ.get('EVENT_PRODUCER_TOKEN_FILE')
         if token_file:
             token = read_token(token_file)
-            if not 32 <= len(token) <= 512 or not token.isascii() or any(char.isspace() for char in token):
-                raise ValueError('Producer token must contain at least 32 characters')
         elif os.environ.get('BANTIS_ALLOW_UNAUTHENTICATED_EVENTS') == 'true':
             token = ''
         else:
@@ -173,8 +171,6 @@ def main():
             db.execute("UPDATE delivery SET state='pending',next_at=0 WHERE state='blocked'")
         return
     token = read_token(os.environ['EVENT_PRODUCER_TOKEN_FILE'])
-    if not 32 <= len(token) <= 512 or not token.isascii() or any(char.isspace() for char in token):
-        raise ValueError('Producer token must contain at least 32 characters')
     while True:
         outbox.deliver_once(os.environ['DETECTION_ENGINE_URL'], token)
         time.sleep(1)

@@ -112,3 +112,12 @@ def test_token_files_must_be_private(tmp_path):
     path.chmod(0o644)
     with pytest.raises(ValueError, match='Private'):
         read_token(path)
+
+@pytest.mark.parametrize("value", ["x" * 31, "x" * 513, "a b" * 15, "é" * 32])
+def test_token_reader_rejects_invalid_contents(tmp_path, value):
+    from event_delivery import read_token
+    path = tmp_path / "producer"
+    path.write_text(value)
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match="ASCII"):
+        read_token(path)
