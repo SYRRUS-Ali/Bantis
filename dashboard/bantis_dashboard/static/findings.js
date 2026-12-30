@@ -30,6 +30,8 @@ async function findingsWorkspace(content, engagement) {
   }
   const status = select("Filter by state", ["All states", "candidate", "confirmed", "dismissed", "remediation", "inconclusive", "reproduced", "defended"]);
   const level = select("Filter by severity", ["All severities", ...severity]);
+  status.disabled = level.disabled = true;
+  notice.textContent = "Loading findings…";
   filters.append(status, level);
   status.onchange = level.onchange = () => { request++; detail.replaceChildren(); renderList(); };
 
@@ -163,6 +165,8 @@ async function findingsWorkspace(content, engagement) {
     records = data.items;
     editable = data.edit;
     renderList();
+    notice.textContent = "";
+    status.disabled = level.disabled = false;
     if (!editable) {
       notice.textContent = "Read only. Finding changes are disabled by the host.";
       return;

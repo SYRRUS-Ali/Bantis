@@ -1451,7 +1451,20 @@ def check_findings(page, origin, screenshots, worker):
     expect(page.locator('.path-status')).to_contain_text('Live observation')
     worker()
     expect(page.locator('.path-status')).to_contain_text('Archive replay')
+
+    def unavailable(route):
+        expect(root.get_by_role('status')).to_have_text('Loading findings…')
+        for label in ('Filter by state', 'Filter by severity'):
+            expect(root.get_by_label(label)).to_be_disabled()
+        route.fulfill(status=503, json={'detail': 'Fixture findings unavailable'})
+
+    page.route('**/api/engagements/*/findings', unavailable, times=1)
     page.goto(origin + '/findings')
+    expect(root.get_by_role('status')).to_have_text('Fixture findings unavailable')
+    for label in ('Filter by state', 'Filter by severity'):
+        expect(root.get_by_label(label)).to_be_disabled()
+    page.reload()
+    expect(root.get_by_label('Filter by severity')).to_be_enabled()
     root.get_by_label('Filter by state').select_option('remediation')
     root.get_by_role('button', name='Synthetic worker review', exact=False).click()
     root.get_by_label('Recorded run').select_option(index=1)
