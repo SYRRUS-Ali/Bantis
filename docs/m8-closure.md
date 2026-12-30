@@ -8,9 +8,8 @@ Unclassified fallback, mapped detection coverage, an optional ISO reference
 layer, the eight-outcome [Current/Target Profile](nist-csf-profile.md), three
 prioritized evidence actions, and the [diploma summary](m8-diploma-summary.md).
 
-This is a delivery handoff. Operator sign-off is not recorded, and no tag or
-release is created by the documentation change. It does not assert NIST
-outcome achievement, ISO conformity, production readiness or diploma approval.
+The tag identifies a reproducible revision. Operator acceptance, NIST
+outcome achievement, ISO conformity and production readiness require separate evidence.
 
 | Delivered area | Reference |
 | --- | --- |
@@ -38,22 +37,9 @@ runtime reproduction remain in [M8 validation](m8-validation.md#reproduce).
 
 ## Release handoff
 
-Proposed annotated tag: **`v1.2.0-compliance-mapping`**, following the existing
-local `v1.1.0-purple-team-loop` tag. The README's released version is unchanged
-until an actual release is established. There is no remote-state verification
-or publication in this task.
-
-After inspecting the profile, summary and intended commit, the operator can
-commit and tag the reviewed revision manually. Check the target before tagging:
-
-```bash
-git show --stat HEAD
-git tag -a v1.2.0-compliance-mapping -m "M8: compliance mapping and lab evidence profile"
-```
-
-No tag overwrite or push is part of this handoff. An actual acceptance should
-record reviewer identity, reviewed revision, decision and unresolved questions;
-none of those should be fabricated from the existence of this document.
+The annotated tag `v1.2.0-compliance-mapping` identifies the M8 baseline
+at `84ab66c`. The [validation record](m8-validation.md) describes the checks
+performed and their limits.
 
 ## Remaining work
 
@@ -66,5 +52,4 @@ none of those should be fabricated from the existence of this document.
 | Security posture | Unauthenticated M3 ingestion, local trust and audit limitations remain documented; the mapping layer does not remediate them. |
 | Planning effort | The original time budget was an estimate. Cumulative work time was not measured; no claim is made that expanded runtime work met that estimate. |
 
-Maintain the [daily maintenance policy](maintenance-mode.md) while diploma
-preparation remains the priority. Larger remediation needs its own scope.
+The [maintenance status](maintenance-mode.md) describes the current support scope.

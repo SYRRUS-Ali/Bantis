@@ -25,7 +25,7 @@ and the dashboard have since been added.
 M7 closes the feedback path from an observed M2 miss to a reviewed M3 rule.
 The comparison and drafting path works without a model provider. The
 [M7 closure](m7-closure.md) records delivered scope, verification, limitations,
-and the proposed release tag.
+and the tagged baseline.
 
 ```mermaid
 flowchart TD

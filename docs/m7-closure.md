@@ -79,22 +79,9 @@ additional suites are outside the result table above.
 
 ## Release handoff
 
-Proposed tag: **`v1.1.0-purple-team-loop`**. The repository already has a
-`v1.0.0` release tag; a new minor version identifies the additional feedback-loop
-capability without reusing that released version. This is a proposed label,
-not a claim that release metadata or a Git tag was created.
-
-After reviewing and committing the intended M7 changes, an operator can create
-the annotated tag locally on the reviewed commit:
-
-```bash
-git tag -a v1.1.0-purple-team-loop -m "M7: Purple Team loop with reviewed detection improvements"
-```
-
-Confirm the target commit before running the command. No commit, tag creation,
-push or publication is performed as part of this documentation change. The
-root README keeps the existing released version and links this milestone
-handoff; any future publication remains a separate operator action.
+The annotated tag `v1.1.0-purple-team-loop` identifies the M7 baseline
+at `23fa701`. See the [workbench guide](workbench-operations.md) for the
+current local setup.
 
 ## Known limitations and follow-up
 

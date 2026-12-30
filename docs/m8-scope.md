@@ -1,7 +1,6 @@
 # M8 Mini Scope: Basic NIST CSF Evidence Profile
 
-Status: local delivery package complete; operator acceptance and release tagging
-remain manual. The implemented features, [Current/Target Profile](nist-csf-profile.md),
+The M8 baseline is tagged `v1.2.0-compliance-mapping`. The implemented features, [Current/Target Profile](nist-csf-profile.md),
 three follow-up actions, [diploma summary](m8-diploma-summary.md) and
 [closure handoff](m8-closure.md) are available. No operator sign-off or
 certification is asserted.
@@ -14,9 +13,7 @@ validation run, not a guarantee about later revisions.
 ## Objective and boundary
 
 Prepare a small, defensible NIST CSF 2.0 mapping of the existing Bantis lab for
-diploma preparation. Work under the [maintenance cadence](maintenance-mode.md):
-short daily sessions with two useful commit-sized tasks, while diploma study
-remains the main workstream. Runtime feature expansion is outside this slice.
+diploma preparation. Runtime feature expansion is outside this slice.
 
 The assessment boundary is one operator's local Bantis supply-chain lab and
 its documented M2–M7 workflow. Organization-wide governance, external supplier

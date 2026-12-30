@@ -173,7 +173,8 @@ failure. Do not show a single success percentage for the whole walkthrough.
 
 ## Implementation slices and acceptance
 
-Keep M9 small under the [maintenance policy](maintenance-mode.md):
+The following slices describe the original M9 scope. See the
+[current maintenance status](maintenance-mode.md) for support expectations.
 
 | Slice | Deliverable | Verification |
 | --- | --- | --- |
