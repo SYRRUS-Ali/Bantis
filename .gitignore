@@ -23,3 +23,19 @@ venv/
 
 # Prompt evaluation reports: generated per run, contain provider request IDs
 ai-copilot/eval/results/
+
+# Local working material and generated project index
+/notes/
+/private-local-folder/
+/graphify-out/
+/.obsidian/
+
+# Local service configuration and durable state
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
