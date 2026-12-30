@@ -180,11 +180,11 @@ receipts, and keep execution stopped pending review.
 
 ## Change and compatibility record
 
-The proposed review tag is **v1.3.0-workbench**. Relative to the local
+The annotated tag **v1.3.0-workbench** identifies commit `bcf3beb`. Relative to the local
 `v1.2.0-compliance-mapping` baseline, the checkout adds the incident walkthrough,
 engagement scope, durable no-op execution, playback, finding revisions,
-authenticated event delivery and recovery checks. This proposal carries no
-publication or acceptance status.
+authenticated event delivery and recovery checks.
+Deployment acceptance requires independent verification.
 
 Dashboard and worker share the dashboard package version. The authenticated
 `GET /api/exercises/capabilities` reports the current dashboard recorder and
