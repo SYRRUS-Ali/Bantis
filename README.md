@@ -1,16 +1,33 @@
 # Bantis
 
-**Local workbench** · [Operator guide](docs/workbench-operations.md) · [Validation record](docs/workbench-validation.md)
+[![Bantis supply chain security lab. Follow live events through incident review and audit.](docs/images/workbench/bantis.png)](docs/dashboard-tour.md)
 
-Bantis is a self-hosted supply-chain security lab. It runs an instrumented CI/CD range, replays controlled attack scenarios, correlates events into incidents, and presents evidence in a local dashboard. An optional AI Copilot can analyze incidents and suggest next steps. A separate Response Controller applies its own deterministic policy and approval rules.
+**[Dashboard tour](docs/dashboard-tour.md)** · [Run locally](#quick-start) · [Architecture](#what-is-included) · [Validation](docs/workbench-validation.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
-Bantis is designed for one trusted operator and one local environment. It is not a general-purpose network intrusion detection system or a multi-tenant service.
+Bantis is a self-hosted lab for investigating software supply chain events.
+Follow a pipeline event into a correlated incident, inspect its evidence,
+review a proposed response and trace the decision in the audit log.
+
+**[Workbench v1.3.0 baseline](docs/workbench-operations.md#change-and-compatibility-record)** · Linux · Python 3.12+ · One trusted operator
+
+| [Incident investigation](docs/dashboard-tour.md#investigation) | [Audit log](docs/dashboard-tour.md#audit-log) |
+| --- | --- |
+| [![Incident evidence mapped to a NIST CSF outcome](docs/images/workbench/m8-layer-desktop.png)](docs/images/workbench/m8-layer-desktop.png) | [![Audit journal with 24 matching entries](docs/images/workbench/audit-log-preview.png)](docs/images/workbench/audit-log-preview.png) |
+
+*Screenshots use disposable lab data. [See all six views](docs/dashboard-tour.md).*
+
+## Quick start
+
+Choose one setup. Both use the same local ports.
+
+- **[Standalone lab](docs/workbench-operations.md#fresh-local-lab)** — Start here for the dashboard, engine, worker and event sender. No Docker or external accounts are required.
+- **[Managed services](#managed-services)** — Use the dashboard wizard to run the Docker Compose stack, optionally including the instrumented Range.
+
+A fresh database starts empty. The [operator checks](docs/workbench-operations.md#operator-checks)
+walk through a no-op exercise and its delivery receipt. Expect a recorded
+event without an incident. For populated examples, use the [browser validation](docs/workbench-validation.md#reproduce).
 
 ## Operator workflow
-
-Use [the standalone setup](docs/workbench-operations.md#fresh-local-lab) for a
-local lab without Docker or external services. The managed Compose instructions
-below cover a separate deployment option.
 
 | View | Operator action |
 | --- | --- |
@@ -49,33 +66,23 @@ flowchart LR
 
 The wizard starts the managed Docker Compose services. The Dashboard itself runs on the host and does not receive the Docker socket. The Response Controller remains a host-local tool with its own state and authorization.
 
-## M7: Purple Team loop
+## M9: Five-stage incident walkthrough
 
-M7 delivers the feedback path from a missed M2 execution to a reviewed M3
-fallback rule: deadline-based comparison, inactive drafts, persistent review
-decisions, daily queue admission limits, hot-loaded approved rules, and
-`GET /coverage` for configured standalone coverage. The batch baseline checks
-producer evidence before shutting down its temporary Detection Engine.
+Open an incident and move between **Live events**, **Incident**, **Analysis**,
+**Response review** and **Compliance**. Each stage has Description, Evidence
+and Code tabs. The mapping view stays available across all five stages.
 
-The [complete architecture and operator workflow](docs/purple-team-loop.md)
-explains data flow, timing, storage, APIs, failure behavior and ownership.
-The [M7 closure](docs/m7-closure.md) records delivered scope and local
-verification for the `v1.1.0-purple-team-loop` baseline.
-
-Configured coverage is not a measured detection success rate. Proposals remain
-inactive until explicit review, and telemetry loss requires pipeline repair.
-Operational weekly review and deployed-range validation remain outside the
-available evidence; see the [rule assessments](docs/rule-quality-review.md)
-and [verified integration finding](docs/integration-findings.md).
-
-## Maintenance
-
-Check [runtime diagnostics](docs/local-runtime.md), review the
-[stopped-state recovery inventory](docs/recovery-runbook.md) and run the
-[disposable verification workflow](docs/workbench-validation.md) after
-changes to service boundaries or evidence storage.
+The [timeline guide](docs/interactive-timeline.md) covers navigation and
+source excerpts. The [aggregation API](docs/m9-aggregation-api.md) describes
+freshness, missing sources and partial failures. The [original design](docs/m9-design.md)
+records the scope and assumptions.
 
 ## M8: Basic NIST CSF mapping and evidence
+
+[Review the mapping table](docs/compliance-mapping.md) and the [evidence profile](docs/nist-csf-profile.md).
+
+<details>
+<summary>Mapping scope, coverage API and verification</summary>
 
 The [scope](docs/m8-scope.md) and [closure summary](docs/m8-closure.md)
 describe the `v1.2.0-compliance-mapping` baseline and its evidence limits.
@@ -117,27 +124,31 @@ proof of compliance.
 The [M8 validation record](docs/m8-validation.md) contains the completed local
 checks, reproduced fixes and evidence limits for the implemented features.
 
-## M9: Five-stage incident walkthrough
+</details>
 
-The [complete M9 guide](docs/interactive-timeline.md) covers the interactive
-timeline, architecture, APIs, source/M8 layers, local setup and validation limits.
+## M7: Purple Team loop
 
-The [M9 design](docs/m9-design.md) maps a provisional five-stage presentation to
-existing live-event, incident, analysis, response-review and compliance APIs.
-It traces each stage to its owning service or local store and specifies
-identifiers, freshness and independent failure states. The authenticated
-[aggregation API](docs/m9-aggregation-api.md) now composes these sources, including
-an optional server-side Gap Detector coverage read. The demo's exact five
-labels/order remain unconfirmed. Open an incident and select one of the five
-clickable stages to explore the aggregation; keyboard navigation and manual
-refresh are supported. Each stage has Description, Evidence and Code tabs;
-descriptions use the loaded incident/source data, while Code shows bounded local
-source excerpts with paths, line ranges and file hashes. An M8 mapping button
-on every stage adds the incident's CSF/ISO context and separate report coverage
-without changing the selected content tab. Existing investigation
-and review controls remain below.
+M7 delivers the feedback path from a missed M2 execution to a reviewed M3
+fallback rule: deadline-based comparison, inactive drafts, persistent review
+decisions, daily queue admission limits, hot-loaded approved rules, and
+`GET /coverage` for configured standalone coverage. The batch baseline checks
+producer evidence before shutting down its temporary Detection Engine.
 
-## Quick start
+The [complete architecture and operator workflow](docs/purple-team-loop.md)
+explains data flow, timing, storage, APIs, failure behavior and ownership.
+The [M7 closure](docs/m7-closure.md) records delivered scope and local
+verification for the `v1.1.0-purple-team-loop` baseline.
+
+Configured coverage is not a measured detection success rate. Proposals remain
+inactive until explicit review, and telemetry loss requires pipeline repair.
+Operational weekly review and deployed-range validation remain outside the
+available evidence; see the [rule assessments](docs/rule-quality-review.md)
+and [verified integration finding](docs/integration-findings.md).
+
+## Managed services
+
+<details>
+<summary>Docker Compose requirements, administrator setup and optional alerts</summary>
 
 ### Requirements
 
@@ -190,9 +201,11 @@ The state directory and encryption key must remain private and available across 
 
 The Dashboard opens at **http://127.0.0.1:8200/**. Use the navigation for **Overview**, **Live feed**, **Incidents**, **Audit log**, and **Setup**. The service startup status and live container logs are under **Setup → Start Services**.
 
-## Telegram incident alerts
+### Telegram incident alerts
 
 When **Allow Telegram messages** is enabled and tested Telegram credentials are saved, the Detection Engine sends alerts for incidents whose severity is `critical`. Current high-severity incidents remain visible in the Dashboard without Telegram messages. Failed or uncertain deliveries remain in a persistent outbox for retry. The feature is optional; Telegram credentials are stored encrypted locally and read-only by the managed Detection Engine.
+
+</details>
 
 ## Exercise boundaries
 
@@ -214,6 +227,11 @@ Never use the application checkout as a disposable exercise target.
 
 ## Verification
 
+See the [local results and reproduction steps](docs/workbench-validation.md) and the [CI release gates](docs/ci-quality-gates.md).
+
+<details>
+<summary>Component tests and operational references</summary>
+
 Install the dependencies for the component you are checking, then follow its test instructions:
 
 - [Dashboard tests and browser flow](dashboard/README.md#verify)
@@ -233,7 +251,7 @@ dashboard/.venv/bin/python dashboard/scripts/orchestration_smoke.py
 
 For installation and component-specific run commands, use the linked READMEs. Design references and security decisions are collected under [`docs/`](docs/).
 
-Use the [Purple Team loop](docs/purple-team-loop.md) to review an M2 scenario
+Use the [Purple Team loop](docs/purple-team-loop.md) to review a simulator scenario
 that produces no M3 incident, record the detection gap, assign remediation,
 and verify the original conditions before closure.
 For service ports, approved-rule mounts, readiness observations and read-only
@@ -248,3 +266,12 @@ restore verification, independent checkpoint custody and authenticated dry-run
 resumption.
 [Engagements and target scope](docs/engagements.md) documents authorized local lab
 records, target identity validation, scope revisions and the Engagements workspace.
+
+</details>
+
+## Maintenance
+
+The workbench milestone is complete. The [maintenance status](docs/maintenance-mode.md)
+describes the support scope. For existing installations, review
+[runtime diagnostics](docs/local-runtime.md) and the [recovery runbook](docs/recovery-runbook.md)
+before changing stored evidence or service configuration.
